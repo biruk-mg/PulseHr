@@ -1,0 +1,322 @@
+// RippleSync HRIS - Complete Multi-Industry Schema (Restaurants, Hotels, Offices)
+// Database: Neon PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum IndustryType {
+  RESTAURANT_HOSPITALITY
+  HOTEL_RESORT
+  CORPORATE_OFFICE
+  RETAIL_SUPERMARKET
+}
+
+enum SystemRole {
+  SUPER_ADMIN
+  HR_MANAGER
+  BRANCH_MANAGER
+  DEPARTMENT_MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentStatus {
+  ONBOARDING
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum PunchSource {
+  BIOMETRIC_WEBHOOK
+  BIOMETRIC_BRIDGE
+  CSV_IMPORT
+  MANUAL_OVERRIDE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  WEEKLY_REST_DAY
+  PUBLIC_HOLIDAY
+  ON_LEAVE
+  MISSING_OUT_PUNCH
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  COMPASSIONATE
+  UNPAID
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+model Organization {
+  id                     String       @id @default(cuid())
+  name                   String
+  slug                   String       @unique
+  industry               IndustryType @default(RESTAURANT_HOSPITALITY)
+  timezone               String       @default("Africa/Addis_Ababa")
+  currency               String       @default("ETB")
+  // Optional feature toggles so one platform fits restaurants, hotels & offices
+  enableServiceCharge    Boolean      @default(true)
+  enableHealthCertAlerts Boolean      @default(true)
+  enableEthiopianTax     Boolean      @default(true)
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  branches       Branch[]
+  departments    Department[]
+  employees      Employee[]
+  shiftTemplates ShiftTemplate[]
+  devices        BiometricDevice[]
+  holidays       PublicHoliday[]
+  auditLogs      AuditLog[]
+}
+
+model Branch {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String       // e.g., "Bole Flagship", "Kazanchis Branch", "Head Office"
+  location       String?
+  employees      Employee[]
+  devices        BiometricDevice[]
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, name])
+}
+
+model Department {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String       // e.g., "Kitchen", "Front of House", "Housekeeping", "Finance"
+  employees      Employee[]
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, name])
+}
+
+// Reusable shift templates created by managers (Standard, Split Shift, or Overnight)
+model ShiftTemplate {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name               String   // e.g., "Morning Kitchen 06:30-14:30", "Split Barista", "Night Reception"
+  colorHex           String   @default("#2B1329")
+  // JSON array of segments: [{ "startMinutes": 660, "endMinutes": 900 }, { "startMinutes": 1080, "endMinutes": 1320 }]
+  segments           Json
+  crossesMidnight    Boolean  @default(false)
+  gracePeriodMinutes Int      @default(15)
+  expectedWorkMins   Int      @default(480)
+  createdAt          DateTime @default(now())
+
+  weeklySchedules    EmployeeWeeklySchedule[]
+  scheduleOverrides  ShiftAssignmentOverride[]
+
+  @@unique([organizationId, name])
+}
+
+model Employee {
+  id                   String           @id @default(cuid())
+  organizationId       String
+  organization         Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employeeCode         String           // e.g., "EMP-001"
+  biometricUserId      String?          // Maps to ZKTeco/Hikvision terminal ID
+  firstName            String
+  lastName             String
+  email                String           @unique
+  phone                String?
+  passwordHash         String?          // Populated in Patch 03 Auth
+  jobTitle             String
+  role                 SystemRole       @default(EMPLOYEE)
+  status               EmploymentStatus @default(ACTIVE)
+  hireDate             DateTime
+
+  branchId             String?
+  branch               Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  departmentId         String?
+  department           Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  managerId            String?
+  manager              Employee?        @relation("OrgHierarchy", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports        Employee[]       @relation("OrgHierarchy")
+
+  // Ethiopian Compensation & Hospitality Fields
+  baseSalaryEtb        Float            @default(0)
+  transportAllowance   Float            @default(0)
+  serviceChargePoints  Float            @default(1.0) // 0 for office/non-tipped staff
+  pensionEnabled       Boolean          @default(true) // 7% employee / 11% employer
+  healthCertExpiry     DateTime?        // Food handler medical certificate expiry
+  annualLeaveBalance   Float            @default(16) // Ethiopian Labour Proclamation base
+
+  weeklySchedules      EmployeeWeeklySchedule[]
+  scheduleOverrides    ShiftAssignmentOverride[]
+  rawPunches           BiometricPunchLog[]
+  attendanceRecords    AttendanceRecord[]
+  leaveRequests        LeaveRequest[]
+  onboardingTasks      OnboardingTask[]
+
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@unique([organizationId, employeeCode])
+  @@unique([organizationId, biometricUserId])
+  @@index([organizationId, status])
+}
+
+// Per-employee 7-day customizable schedule (supports custom rest days & mixed shifts)
+model EmployeeWeeklySchedule {
+  id              String         @id @default(cuid())
+  employeeId      String
+  employee        Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  dayOfWeek       DayOfWeek
+  isWeeklyRestDay Boolean        @default(false)
+  shiftTemplateId String?
+  shiftTemplate   ShiftTemplate? @relation(fields: [shiftTemplateId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, dayOfWeek])
+}
+
+// Date-specific shift swap or custom schedule override
+model ShiftAssignmentOverride {
+  id              String         @id @default(cuid())
+  employeeId      String
+  employee        Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  targetDate      DateTime       @db.Date
+  isRestDay       Boolean        @default(false)
+  shiftTemplateId String?
+  shiftTemplate   ShiftTemplate? @relation(fields: [shiftTemplateId], references: [id], onDelete: SetNull)
+  note            String?
+
+  @@unique([employeeId, targetDate])
+}
+
+model BiometricDevice {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId       String?
+  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  serialNumber   String       @unique
+  deviceName     String
+  apiKeyHash     String
+  lastHeartbeat  DateTime?
+  punches        BiometricPunchLog[]
+  createdAt      DateTime     @default(now())
+}
+
+// Append-only raw fingerprint events (Idempotent via unique composite key)
+model BiometricPunchLog {
+  id              String          @id @default(cuid())
+  deviceId        String
+  device          BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  biometricUserId String
+  employeeId      String?
+  employee        Employee?       @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  punchedAt       DateTime        // Stored in UTC
+  verifyMode      String?         // FINGERPRINT, FACE, PIN
+  source          PunchSource
+  rawPayload      Json?
+  createdAt       DateTime        @default(now())
+
+  @@unique([deviceId, biometricUserId, punchedAt])
+  @@index([employeeId, punchedAt])
+}
+
+// Computed daily attendance with Ethiopian Labor Law overtime buckets
+model AttendanceRecord {
+  id               String           @id @default(cuid())
+  employeeId       String
+  employee         Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  workDate         DateTime         @db.Date
+  firstIn          DateTime?
+  lastOut          DateTime?
+  workedMinutes    Int              @default(0)
+  lateMinutes      Int              @default(0)
+  // Overtime breakdown per Ethiopian Labour Proclamation No. 1156/2019
+  otDay150Minutes  Int              @default(0) // 06:00 - 22:00 (1.5x)
+  otNight175Mins   Int              @default(0) // 22:00 - 06:00 (1.75x)
+  otRestDay200Mins Int              @default(0) // Assigned weekly rest day (2.0x)
+  otHoliday250Mins Int              @default(0) // Public holiday (2.5x)
+  status           AttendanceStatus
+  isLocked         Boolean          @default(false) // Locked after payroll run
+  isManualOverride Boolean          @default(false)
+  overrideReason   String?
+  updatedAt        DateTime         @updatedAt
+
+  @@unique([employeeId, workDate])
+}
+
+model PublicHoliday {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  holidayDate    DateTime     @db.Date
+
+  @@unique([organizationId, holidayDate])
+}
+
+model LeaveRequest {
+  id           String        @id @default(cuid())
+  employeeId   String
+  employee     Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType
+  startDate    DateTime      @db.Date
+  endDate      DateTime      @db.Date
+  totalDays    Float
+  reason       String?
+  status       RequestStatus @default(PENDING)
+  reviewedById String?
+  createdAt    DateTime      @default(now())
+}
+
+model OnboardingTask {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  category    String    // "HR_DOCS", "HEALTH_CERT", "BIOMETRIC_ENROLL", "UNIFORM_IT"
+  title       String
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorId        String
+  entityType     String
+  entityId       String
+  action         String
+  beforeState    Json?
+  afterState     Json?
+  createdAt      DateTime     @default(now())
+}
