@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, ShieldCheck } from "lucide-react";
 
@@ -22,19 +23,36 @@ export function Navbar({ fullName, role, orgName }: NavbarProps) {
     <header className="bg-brand-plum text-white border-b border-white/10">
       <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-brand-amber text-brand-plum font-extrabold flex items-center justify-center">
-            RS
-          </div>
+          <Link
+            href="/"
+            className="h-9 w-9 rounded-lg bg-brand-amber text-brand-plum font-extrabold flex items-center justify-center shrink-0"
+          >
+            PH
+          </Link>
           <div>
             <div className="font-bold tracking-tight flex items-center gap-2">
-              RippleSync HRIS
+              <Link href="/" className="hover:underline">
+                PulseHr
+              </Link>
               <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded bg-white/10 text-brand-amber">
                 {orgName}
               </span>
             </div>
-            <p className="text-xs text-white/70">Flexible Shifts • Biometric Attendance • Ethiopian Payroll</p>
+            <p className="text-xs text-white/70">Custom Shifts • Biometric Attendance • Ethiopian Payroll</p>
           </div>
         </div>
+
+        <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-white/80">
+          <Link href="/workspace" className="hover:text-white transition">
+            Workspace
+          </Link>
+          <Link href="/attendance" className="hover:text-white transition">
+            Attendance & OT
+          </Link>
+          <Link href="/payroll" className="hover:text-white transition">
+            Payroll
+          </Link>
+        </nav>
 
         <div className="flex items-center gap-4">
           <div className="text-right">

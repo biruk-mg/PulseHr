@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ArrowRight } from "lucide-react";
+import { Lock, Mail, ArrowRight, ArrowLeft } from "lucide-react";
 
 const DEMO_ACCOUNTS = [
   { label: "Super Admin (GM)", email: "selam.tadesse@habeshatable.et", role: "Full Access & Payroll" },
@@ -34,7 +35,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      router.push("/");
+      router.push("/workspace");
       router.refresh();
     } catch {
       setError("Network error while signing in");
@@ -43,13 +44,23 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6 bg-brand-canvas">
+    <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-brand-canvas">
+      <div className="w-full max-w-md mb-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-plum hover:underline"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to PulseHr Overview
+        </Link>
+      </div>
+
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
         <div className="bg-brand-plum p-6 text-white">
           <span className="text-xs font-semibold uppercase tracking-wider text-brand-amber">
-            Patch 03 • Role-Based Access Control
+            PulseHr • Role-Based Access Control
           </span>
-          <h1 className="text-2xl font-bold mt-1">Sign in to RippleSync</h1>
+          <h1 className="text-2xl font-bold mt-1">Sign in to PulseHr</h1>
           <p className="text-xs text-white/75 mt-1">
             Workforce, Custom Shifts & Ethiopian Payroll Portal
           </p>

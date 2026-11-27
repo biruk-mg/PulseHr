@@ -98,6 +98,7 @@ model Organization {
   devices        BiometricDevice[]
   holidays       PublicHoliday[]
   auditLogs      AuditLog[]
+  payrollRuns            PayrollRun[]
 }
 
 model Branch {
@@ -189,6 +190,7 @@ model Employee {
   @@unique([organizationId, employeeCode])
   @@unique([organizationId, biometricUserId])
   @@index([organizationId, status])
+  payslips               Payslip[]
 }
 
 // Per-employee 7-day customizable schedule (supports custom rest days & mixed shifts)
@@ -319,4 +321,47 @@ model AuditLog {
   beforeState    Json?
   afterState     Json?
   createdAt      DateTime     @default(now())
+}
+
+
+model PayrollRun {
+  id                       String    @id @default(cuid())
+  organizationId           String
+  periodMonth              String
+  status                   String    @default("DRAFT")
+  serviceChargePoolEtb     Float     @default(0)
+  totalGrossEtb            Float     @default(0)
+  totalTaxEtb              Float     @default(0)
+  totalEmployeePensionEtb  Float     @default(0)
+  totalEmployerPensionEtb  Float     @default(0)
+  totalNetEtb              Float     @default(0)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payslips                 Payslip[]
+
+  @@unique([organizationId, periodMonth])
+}
+
+model Payslip {
+  id                   String   @id @default(cuid())
+  payrollRunId         String
+  employeeId           String
+  baseSalaryEtb        Float    @default(0)
+  overtimePayEtb       Float    @default(0)
+  serviceChargePayEtb  Float    @default(0)
+  allowancesEtb        Float    @default(0)
+  grossPayEtb          Float    @default(0)
+  taxableIncomeEtb     Float    @default(0)
+  incomeTaxEtb         Float    @default(0)
+  employeePensionEtb   Float    @default(0)
+  employerPensionEtb   Float    @default(0)
+  netPayEtb            Float    @default(0)
+  createdAt            DateTime @default(now())
+
+  payrollRun           PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee             Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunId, employeeId])
 }
