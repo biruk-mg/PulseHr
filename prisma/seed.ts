@@ -1,9 +1,11 @@
+import bcrypt from "bcryptjs";
 import { PrismaClient, DayOfWeek, IndustryType, SystemRole, EmploymentStatus, AttendanceStatus, PunchSource } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding RippleSync HRIS (Addis Ababa Hospitality & Multi-Shift Demo)...");
+  const defaultPasswordHash = await bcrypt.hash("Pass1234!", 10);
 
   const org = await prisma.organization.upsert({
     where: { slug: "habesha-table-group" },
@@ -97,7 +99,7 @@ async function main() {
   // Employees
   const gm = await prisma.employee.upsert({
     where: { email: "selam.tadesse@habeshatable.et" },
-    update: {},
+    update: { passwordHash: defaultPasswordHash },
     create: {
       organizationId: org.id,
       employeeCode: "EMP-001",
@@ -108,6 +110,7 @@ async function main() {
       phone: "+251911203040",
       jobTitle: "General Manager",
       role: SystemRole.SUPER_ADMIN,
+      passwordHash: defaultPasswordHash,
       status: EmploymentStatus.ACTIVE,
       hireDate: new Date("2024-02-01"),
       branchId: boleBranch.id,
@@ -121,7 +124,7 @@ async function main() {
 
   const headChef = await prisma.employee.upsert({
     where: { email: "dawit.bekele@habeshatable.et" },
-    update: {},
+    update: { passwordHash: defaultPasswordHash },
     create: {
       organizationId: org.id,
       employeeCode: "EMP-002",
@@ -132,6 +135,7 @@ async function main() {
       phone: "+251911556677",
       jobTitle: "Executive Head Chef",
       role: SystemRole.DEPARTMENT_MANAGER,
+      passwordHash: defaultPasswordHash,
       status: EmploymentStatus.ACTIVE,
       hireDate: new Date("2024-04-15"),
       branchId: boleBranch.id,
@@ -147,7 +151,7 @@ async function main() {
 
   const leadServer = await prisma.employee.upsert({
     where: { email: "hanna.mekonnen@habeshatable.et" },
-    update: {},
+    update: { passwordHash: defaultPasswordHash },
     create: {
       organizationId: org.id,
       employeeCode: "EMP-003",
@@ -158,6 +162,7 @@ async function main() {
       phone: "+251912889900",
       jobTitle: "Senior Shift Captain",
       role: SystemRole.EMPLOYEE,
+      passwordHash: defaultPasswordHash,
       status: EmploymentStatus.ACTIVE,
       hireDate: new Date("2025-01-10"),
       branchId: boleBranch.id,
