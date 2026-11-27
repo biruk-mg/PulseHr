@@ -1,11 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Fingerprint, Wallet } from "lucide-react";
 import { prisma } from "@/server/db/prisma";
 import { getCurrentSession } from "@/server/modules/auth/session";
 import { canViewCompensation } from "@/server/modules/auth/rbac";
-import { Navbar } from "@/components/Navbar";
-import { WorkforceManager } from "@/components/WorkforceManager";
+import { CommandCenterView } from "@/components/CommandCenterView";
 
 export const dynamic = "force-dynamic";
 
@@ -15,23 +12,26 @@ export default async function WorkspacePage() {
     redirect("/login");
   }
 
-  const [org, branches, departments, shifts, employees] = await Promise.all([
-    prisma.organization.findUnique({ where: { id: session.organizationId } }),
-    prisma.branch.findMany({
+  const isManager = ["SUPER_ADMIN", "HR_MANAGER", "BRANCH_MANAGER", "DEPARTMENT_MANAGER"].includes(
+    session.role
+  );
+
+  const org = await prisma.organization.findUnique({ where: { id: session.organizationId } });
+  const branches = await prisma.branch.findMany({
       where: { organizationId: session.organizationId },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
-    }),
-    prisma.department.findMany({
+    });
+  const departments = await prisma.department.findMany({
       where: { organizationId: session.organizationId },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
-    }),
-    prisma.shiftTemplate.findMany({
+    });
+  const shifts = await prisma.shiftTemplate.findMany({
       where: { organizationId: session.organizationId },
       orderBy: { createdAt: "asc" },
-    }),
-    prisma.employee.findMany({
+    });
+  const employees = await prisma.employee.findMany({
       where: { organizationId: session.organizationId },
       include: {
         department: { select: { id: true, name: true } },
@@ -41,8 +41,24 @@ export default async function WorkspacePage() {
         },
       },
       orderBy: { employeeCode: "asc" },
-    }),
-  ]);
+    });
+  const recentAttendance = await prisma.attendanceRecord.findMany({
+      where: isManager
+        ? { employee: { organizationId: session.organizationId } }
+        : { employeeId: session.userId },
+      include: {
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            biometricUserId: true,
+            jobTitle: true,
+          },
+        },
+      },
+      orderBy: [{ workDate: "desc" }, { updatedAt: "desc" }],
+      take: 10,
+    });
 
   const serializedEmployees = employees.map((emp) => ({
     id: emp.id,
@@ -63,54 +79,30 @@ export default async function WorkspacePage() {
     })),
   }));
 
+  const serializedAttendance = recentAttendance.map((r) => ({
+    id: r.id,
+    workDate: r.workDate.toISOString(),
+    workedMinutes: r.workedMinutes,
+    otDay150Minutes: r.otDay150Minutes,
+    otNight175Mins: r.otNight175Mins,
+    otRestDay200Mins: r.otRestDay200Mins,
+    otHoliday250Mins: r.otHoliday250Mins,
+    status: r.status,
+    employee: r.employee,
+  }));
+
   return (
-    <div className="min-h-screen bg-brand-canvas">
-      <Navbar
-        fullName={session.fullName}
-        role={session.role}
-        orgName={org?.name ?? "Organization"}
-      />
-
-      <main className="p-8 max-w-6xl mx-auto space-y-6">
-        <div className="bg-white border border-gray-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-brand-plum">
-              PulseHr Workspace • Custom Shifts, Attendance & Ethiopian Payroll
-            </span>
-            <h1 className="text-xl font-bold text-gray-900 mt-1">
-              Welcome back, {session.fullName}
-            </h1>
-            <p className="text-sm text-gray-600">
-              Industry Profile: <span className="font-medium">{org?.industry}</span> • Timezone: {org?.timezone}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/attendance"
-              className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-gray-800 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            >
-              <Fingerprint className="w-4 h-4 text-brand-plum" />
-              Attendance & OT
-            </Link>
-            <Link
-              href="/payroll"
-              className="px-4 py-2 rounded-lg bg-brand-plum hover:bg-brand-plumHover text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            >
-              <Wallet className="w-4 h-4 text-brand-amber" />
-              Ethiopian Payroll
-            </Link>
-          </div>
-        </div>
-
-        <WorkforceManager
-          role={session.role}
-          branches={branches}
-          departments={departments}
-          initialShifts={shifts}
-          initialEmployees={serializedEmployees}
-        />
-      </main>
-    </div>
+    <CommandCenterView
+      fullName={session.fullName}
+      role={session.role}
+      orgName={org?.name ?? "Organization"}
+      industry={org?.industry ?? "HOSPITALITY"}
+      timezone={org?.timezone ?? "Africa/Addis_Ababa"}
+      branches={branches}
+      departments={departments}
+      initialShifts={shifts as any}
+      initialEmployees={serializedEmployees as any}
+      recentAttendance={serializedAttendance as any}
+    />
   );
 }

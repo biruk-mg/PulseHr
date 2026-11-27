@@ -23,11 +23,11 @@ const JS_DAY_TO_ENUM: DayOfWeek[] = [
 ];
 
 export function dateToDayOfWeek(date: Date): DayOfWeek {
-  return JS_DAY_TO_ENUM[date.getUTCDay()];
+  return JS_DAY_TO_ENUM[date.getUTCDay()] ?? ('MONDAY' as DayOfWeek);
 }
 
 function parseHHMMToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
   return h * 60 + m;
 }
 
@@ -87,9 +87,9 @@ export function calculateEthiopianOvertime(params: {
   for (let i = 0; i + 1 < sorted.length; i += 2) {
     const start = sorted[i];
     const end = sorted[i + 1];
-    if (end <= start) continue;
+    if (!start || !end || end <= start) continue;
 
-    const spanMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
+    const spanMinutes = Math.round((end!.getTime() - start!.getTime()) / 60000);
     // Guard against accidental duplicate/erroneous >18h single punch span
     if (spanMinutes <= 0 || spanMinutes > 18 * 60) continue;
 
@@ -99,7 +99,7 @@ export function calculateEthiopianOvertime(params: {
     const step = 5;
     let nightSteps = 0;
     let totalSteps = 0;
-    for (let t = start.getTime(); t < end.getTime(); t += step * 60000) {
+    for (let t = start!.getTime(); t < end!.getTime(); t += step * 60000) {
       totalSteps++;
       if (isNightMinuteInAddis(new Date(t))) {
         nightSteps++;

@@ -91,26 +91,29 @@ model Organization {
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
 
-  branches       Branch[]
-  departments    Department[]
-  employees      Employee[]
-  shiftTemplates ShiftTemplate[]
-  devices        BiometricDevice[]
-  holidays       PublicHoliday[]
-  auditLogs      AuditLog[]
-  payrollRuns            PayrollRun[]
+  branches           Branch[]
+  employees          Employee[]
+  devices            BiometricDevice[]
+  holidays           PublicHoliday[]
+  auditLogs          AuditLog[]
+  payrollRuns        PayrollRun[]
+  healthCertificates HealthCertificate[]
+  departments       Department[]
+  shiftTemplates    ShiftTemplate[]
 }
 
 model Branch {
-  id             String       @id @default(cuid())
+  id             String            @id @default(cuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String       // e.g., "Bole Flagship", "Kazanchis Branch", "Head Office"
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String // e.g., "Bole Flagship", "Kazanchis Branch", "Head Office"
   location       String?
   employees      Employee[]
   devices        BiometricDevice[]
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime          @default(now())
 
+  departments Department[]
+  shiftTemplates ShiftTemplate[]
   @@unique([organizationId, name])
 }
 
@@ -118,79 +121,87 @@ model Department {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String       // e.g., "Kitchen", "Front of House", "Housekeeping", "Finance"
+  name           String // e.g., "Kitchen", "Front of House", "Housekeeping", "Finance"
+  branchId       String?
+  branch         Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
   employees      Employee[]
   createdAt      DateTime     @default(now())
 
-  @@unique([organizationId, name])
+  @@unique([organizationId, branchId, name])
 }
 
 // Reusable shift templates created by managers (Standard, Split Shift, or Overnight)
 model ShiftTemplate {
-  id                 String   @id @default(cuid())
+  id                 String       @id @default(cuid())
   organizationId     String
   organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name               String   // e.g., "Morning Kitchen 06:30-14:30", "Split Barista", "Night Reception"
-  colorHex           String   @default("#2B1329")
+  branchId       String?
+  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  name               String // e.g., "Morning Kitchen 06:30-14:30", "Split Barista", "Night Reception"
+  colorHex           String       @default("#2B1329")
   // JSON array of segments: [{ "startMinutes": 660, "endMinutes": 900 }, { "startMinutes": 1080, "endMinutes": 1320 }]
   segments           Json
-  crossesMidnight    Boolean  @default(false)
-  gracePeriodMinutes Int      @default(15)
-  expectedWorkMins   Int      @default(480)
-  createdAt          DateTime @default(now())
+  crossesMidnight    Boolean      @default(false)
+  gracePeriodMinutes Int          @default(15)
+  expectedWorkMins   Int          @default(480)
+  createdAt          DateTime     @default(now())
 
-  weeklySchedules    EmployeeWeeklySchedule[]
-  scheduleOverrides  ShiftAssignmentOverride[]
+  weeklySchedules   EmployeeWeeklySchedule[]
+  scheduleOverrides ShiftAssignmentOverride[]
 
   @@unique([organizationId, name])
 }
 
 model Employee {
-  id                   String           @id @default(cuid())
-  organizationId       String
-  organization         Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  employeeCode         String           // e.g., "EMP-001"
-  biometricUserId      String?          // Maps to ZKTeco/Hikvision terminal ID
-  firstName            String
-  lastName             String
-  email                String           @unique
-  phone                String?
-  passwordHash         String?          // Populated in Patch 03 Auth
-  jobTitle             String
-  role                 SystemRole       @default(EMPLOYEE)
-  status               EmploymentStatus @default(ACTIVE)
-  hireDate             DateTime
+  id              String           @id @default(cuid())
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employeeCode    String // e.g., "EMP-001"
+  biometricUserId String? // Maps to ZKTeco/Hikvision terminal ID
+  firstName       String
+  lastName        String
+  email           String           @unique
+  phone           String?
+  passwordHash    String? // Populated in Patch 03 Auth
+  jobTitle        String
+  role            SystemRole       @default(EMPLOYEE)
+  status          EmploymentStatus @default(ACTIVE)
+  hireDate        DateTime
 
-  branchId             String?
-  branch               Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  departmentId         String?
-  department           Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  managerId            String?
-  manager              Employee?        @relation("OrgHierarchy", fields: [managerId], references: [id], onDelete: SetNull)
-  directReports        Employee[]       @relation("OrgHierarchy")
+  branchId      String?
+  branch        Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  departmentId  String?
+  department    Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  managerId     String?
+  manager       Employee?   @relation("OrgHierarchy", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports Employee[]  @relation("OrgHierarchy")
 
   // Ethiopian Compensation & Hospitality Fields
-  baseSalaryEtb        Float            @default(0)
-  transportAllowance   Float            @default(0)
-  serviceChargePoints  Float            @default(1.0) // 0 for office/non-tipped staff
-  pensionEnabled       Boolean          @default(true) // 7% employee / 11% employer
-  healthCertExpiry     DateTime?        // Food handler medical certificate expiry
-  annualLeaveBalance   Float            @default(16) // Ethiopian Labour Proclamation base
+  baseSalaryEtb       Float     @default(0)
+  transportAllowance  Float     @default(0)
+  mealAllowanceEtb     Float     @default(0)
+  housingAllowanceEtb  Float     @default(0)
+  otherAllowanceEtb    Float     @default(0)
+  serviceChargePoints Float     @default(1.0) // 0 for office/non-tipped staff
+  pensionEnabled      Boolean   @default(true) // 7% employee / 11% employer
+  healthCertExpiry    DateTime? // Food handler medical certificate expiry
+  annualLeaveBalance  Float     @default(16) // Ethiopian Labour Proclamation base
 
-  weeklySchedules      EmployeeWeeklySchedule[]
-  scheduleOverrides    ShiftAssignmentOverride[]
-  rawPunches           BiometricPunchLog[]
-  attendanceRecords    AttendanceRecord[]
-  leaveRequests        LeaveRequest[]
-  onboardingTasks      OnboardingTask[]
+  weeklySchedules   EmployeeWeeklySchedule[]
+  scheduleOverrides ShiftAssignmentOverride[]
+  rawPunches        BiometricPunchLog[]
+  attendanceRecords AttendanceRecord[]
+  leaveRequests     LeaveRequest[]
+  onboardingTasks   OnboardingTask[]
 
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  payslips           Payslip[]
+  healthCertificates HealthCertificate[]
 
   @@unique([organizationId, employeeCode])
   @@unique([organizationId, biometricUserId])
   @@index([organizationId, status])
-  payslips               Payslip[]
 }
 
 // Per-employee 7-day customizable schedule (supports custom rest days & mixed shifts)
@@ -221,17 +232,17 @@ model ShiftAssignmentOverride {
 }
 
 model BiometricDevice {
-  id             String       @id @default(cuid())
+  id             String              @id @default(cuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branchId       String?
-  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  serialNumber   String       @unique
+  branch         Branch?             @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  serialNumber   String              @unique
   deviceName     String
   apiKeyHash     String
   lastHeartbeat  DateTime?
   punches        BiometricPunchLog[]
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime            @default(now())
 }
 
 // Append-only raw fingerprint events (Idempotent via unique composite key)
@@ -242,8 +253,8 @@ model BiometricPunchLog {
   biometricUserId String
   employeeId      String?
   employee        Employee?       @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  punchedAt       DateTime        // Stored in UTC
-  verifyMode      String?         // FINGERPRINT, FACE, PIN
+  punchedAt       DateTime // Stored in UTC
+  verifyMode      String? // FINGERPRINT, FACE, PIN
   source          PunchSource
   rawPayload      Json?
   createdAt       DateTime        @default(now())
@@ -304,7 +315,7 @@ model OnboardingTask {
   id          String    @id @default(cuid())
   employeeId  String
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  category    String    // "HR_DOCS", "HEALTH_CERT", "BIOMETRIC_ENROLL", "UNIFORM_IT"
+  category    String // "HR_DOCS", "HEALTH_CERT", "BIOMETRIC_ENROLL", "UNIFORM_IT"
   title       String
   isCompleted Boolean   @default(false)
   completedAt DateTime?
@@ -323,45 +334,64 @@ model AuditLog {
   createdAt      DateTime     @default(now())
 }
 
-
 model PayrollRun {
-  id                       String    @id @default(cuid())
-  organizationId           String
-  periodMonth              String
-  status                   String    @default("DRAFT")
-  serviceChargePoolEtb     Float     @default(0)
-  totalGrossEtb            Float     @default(0)
-  totalTaxEtb              Float     @default(0)
-  totalEmployeePensionEtb  Float     @default(0)
-  totalEmployerPensionEtb  Float     @default(0)
-  totalNetEtb              Float     @default(0)
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  id                      String   @id @default(cuid())
+  organizationId          String
+  periodMonth             String
+  status                  String   @default("DRAFT")
+  serviceChargePoolEtb    Float    @default(0)
+  totalGrossEtb           Float    @default(0)
+  totalTaxEtb             Float    @default(0)
+  totalEmployeePensionEtb Float    @default(0)
+  totalEmployerPensionEtb Float    @default(0)
+  totalNetEtb             Float    @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
-  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  payslips                 Payslip[]
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payslips     Payslip[]
 
   @@unique([organizationId, periodMonth])
 }
 
 model Payslip {
-  id                   String   @id @default(cuid())
-  payrollRunId         String
-  employeeId           String
-  baseSalaryEtb        Float    @default(0)
-  overtimePayEtb       Float    @default(0)
-  serviceChargePayEtb  Float    @default(0)
-  allowancesEtb        Float    @default(0)
-  grossPayEtb          Float    @default(0)
-  taxableIncomeEtb     Float    @default(0)
-  incomeTaxEtb         Float    @default(0)
-  employeePensionEtb   Float    @default(0)
-  employerPensionEtb   Float    @default(0)
-  netPayEtb            Float    @default(0)
-  createdAt            DateTime @default(now())
+  id                  String   @id @default(cuid())
+  payrollRunId        String
+  employeeId          String
+  baseSalaryEtb       Float    @default(0)
+  overtimePayEtb      Float    @default(0)
+  serviceChargePayEtb Float    @default(0)
+  allowancesEtb       Float    @default(0)
+  lateMinutesCount    Int      @default(0)
+  absentDaysCount     Int      @default(0)
+  lateDeductionEtb    Float    @default(0)
+  absenceDeductionEtb Float    @default(0)
+  grossPayEtb         Float    @default(0)
+  taxableIncomeEtb    Float    @default(0)
+  incomeTaxEtb        Float    @default(0)
+  employeePensionEtb  Float    @default(0)
+  employerPensionEtb  Float    @default(0)
+  netPayEtb           Float    @default(0)
+  createdAt           DateTime @default(now())
 
-  payrollRun           PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
-  employee             Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([payrollRunId, employeeId])
+}
+
+model HealthCertificate {
+  id               String   @id @default(cuid())
+  organizationId   String
+  employeeId       String
+  certificateNo    String
+  issuingAuthority String   @default("AAFDA / Addis Ababa Health Bureau")
+  issuedDate       DateTime
+  expiresAt        DateTime
+  status           String   @default("ACTIVE")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 }

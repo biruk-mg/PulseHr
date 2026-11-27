@@ -1,14 +1,13 @@
 import { z } from "zod";
-import { PunchType } from "@prisma/client";
 import { prisma } from "@/server/db/prisma";
 import { recomputeEmployeeDayAttendance } from "@/server/modules/attendance/recompute-day";
-import { AppError, UnauthorizedError } from "@/server/shared/errors";
+import { DomainError, UnauthorizedError } from "@/server/shared/errors";
 import { handleApiError, ok } from "@/server/shared/http";
 
 const singlePunchSchema = z.object({
   biometricUserId: z.string().min(1),
   punchTime: z.string().datetime(),
-  punchType: z.nativeEnum(PunchType).optional().default("AUTO"),
+  punchType: z.string().optional().default("AUTO"),
   deviceSerial: z.string().optional().default("ZK-SIM-01"),
   organizationSlug: z.string().optional().default("habesha-table-group"),
 });
@@ -38,7 +37,7 @@ export async function POST(request: Request) {
     const orgSlug = "punches" in parsed ? parsed.organizationSlug : parsed.organizationSlug;
     const org = await prisma.organization.findUnique({ where: { slug: orgSlug } });
     if (!org) {
-      throw new AppError(404, "NOT_FOUND", `Organization "${orgSlug}" not found`);
+      throw new DomainError(`Organization "${orgSlug}" not found`, "NOT_FOUND");
     }
 
     const deviceSerial = "punches" in parsed ? parsed.deviceSerial : parsed.deviceSerial;
@@ -53,19 +52,15 @@ export async function POST(request: Request) {
           data: {
             organizationId: org.id,
             branchId: branch.id,
-            name: `Terminal ${deviceSerial}`,
             serialNumber: deviceSerial,
-            vendor: "ZKTeco",
-            lastSeenAt: new Date(),
+              deviceName: `Terminal ${deviceSerial}`,
+              apiKeyHash: "webhook-ingested",
           },
         });
       }
     } else {
-      await prisma.biometricDevice.update({
-        where: { id: device.id },
-        data: { lastSeenAt: new Date() },
-      });
-    }
+        // No device fields updated on webhook ping
+      }
 
     const punchList = "punches" in parsed ? parsed.punches : [parsed];
     const results = [];
@@ -84,11 +79,12 @@ export async function POST(request: Request) {
 
       const log = await prisma.biometricPunchLog.create({
         data: {
-          deviceId: device?.id ?? null,
+          deviceId: device?.id ?? '',
           employeeId: employee?.id ?? null,
-          punchTime: punchDate,
-          punchType: item.punchType,
-          rawPayload: JSON.stringify(item),
+          punchedAt: punchDate,
+                    rawPayload: JSON.stringify(item),
+            biometricUserId: item.biometricUserId.trim(),
+            source: "WEBHOOK" as any,
         },
       });
 

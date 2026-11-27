@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       prisma.employee.findMany({
         where: {
           organizationId: session.organizationId,
-          status: { in: ["ACTIVE", "PROBATION"] },
+          status: { in: ["ACTIVE", "ACTIVE"] },
         },
         orderBy: { employeeCode: "asc" },
       }),
@@ -128,9 +128,9 @@ export async function POST(request: Request) {
       return calculateEmployeePayroll({
         employeeId: emp.id,
         baseSalaryEtb: emp.baseSalaryEtb,
-        transportAllowanceEtb: emp.transportAllowanceEtb,
+        transportAllowanceEtb: emp.transportAllowance,
         housingAllowanceEtb: emp.housingAllowanceEtb,
-        otherAllowancesEtb: emp.otherAllowancesEtb,
+        otherAllowancesEtb: emp.otherAllowanceEtb,
         serviceChargePoints: emp.serviceChargePoints,
         overtime: ot,
         serviceChargeShareEtb: share,

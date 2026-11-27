@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/server/db/prisma";
 import { getCurrentSession } from "@/server/modules/auth/session";
-import { Navbar } from "@/components/Navbar";
+import { PulseHrShell } from "@/components/PulseHrShell";
 import { PayrollConsole } from "@/components/PayrollConsole";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +12,12 @@ export default async function PayrollPage() {
 
   const isFinanceRole = session.role === "SUPER_ADMIN" || session.role === "HR_MANAGER";
 
-  const [org, runs] = await Promise.all([
+  const [org, headcount, attendanceCount, runs] = await Promise.all([
     prisma.organization.findUnique({ where: { id: session.organizationId } }),
+    prisma.employee.count({ where: { organizationId: session.organizationId } }),
+    prisma.attendanceRecord.count({
+      where: { employee: { organizationId: session.organizationId } },
+    }),
     prisma.payrollRun.findMany({
       where: { organizationId: session.organizationId },
       include: {
@@ -68,32 +70,25 @@ export default async function PayrollPage() {
   }));
 
   return (
-    <div className="min-h-screen bg-brand-canvas">
-      <Navbar
-        fullName={session.fullName}
-        role={session.role}
-        orgName={org?.name ?? "Organization"}
-      />
-
-      <main className="p-8 max-w-6xl mx-auto space-y-6">
+    <PulseHrShell
+      fullName={String(session.fullName ?? "User")}
+      role={String(session.role ?? "HR_MANAGER")}
+      orgName={String(org?.name ?? "Organization")}
+      headcount={Number(headcount ?? 0)}
+      attendanceCount={Number(attendanceCount ?? 0)}
+    >
+      <div className="space-y-6">
         <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-plum hover:underline mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Workforce & Shift Directory
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
             Ethiopian Payroll, PAYE Tax, Pension & Service Charge Engine
           </h1>
-          <p className="text-sm text-gray-600">
+          <p className="text-xs text-gray-500 mt-0.5">
             Progressive ETB income tax, 7% employee / 11% employer pension, overtime payouts & hospitality service charge points
           </p>
         </div>
 
         <PayrollConsole role={session.role} runs={serializedRuns} />
-      </main>
-    </div>
+      </div>
+    </PulseHrShell>
   );
 }

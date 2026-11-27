@@ -22,39 +22,44 @@ async function main() {
     },
   });
 
-  const boleBranch = await prisma.branch.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Bole Medhanialem Flagship" } },
-    update: {},
-    create: {
+  let boleBranch = await prisma.branch.findFirst({ where: { organizationId: org.id, name: "Bole Medhanialem Flagship" } });
+if (boleBranch) {
+  boleBranch = await prisma.branch.update({ where: { id: boleBranch.id }, data: {} });
+} else {
+  boleBranch = await prisma.branch.create({ data: {
       organizationId: org.id,
       name: "Bole Medhanialem Flagship",
       location: "Bole Sub-City, Addis Ababa",
-    },
-  });
+    } });
+}
 
-  const deptMgmt = await prisma.department.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Operations & Management" } },
-    update: {},
-    create: { organizationId: org.id, name: "Operations & Management" },
-  });
+  let deptMgmt = await prisma.department.findFirst({ where: { organizationId: org.id, name: "Operations & Management" } });
+if (deptMgmt) {
+  deptMgmt = await prisma.department.update({ where: { id: deptMgmt.id }, data: {} });
+} else {
+  deptMgmt = await prisma.department.create({ data: { organizationId: org.id, name: "Operations & Management" } });
+}
 
-  const deptKitchen = await prisma.department.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Kitchen & Culinary" } },
-    update: {},
-    create: { organizationId: org.id, name: "Kitchen & Culinary" },
-  });
+  let deptKitchen = await prisma.department.findFirst({ where: { organizationId: org.id, name: "Kitchen & Culinary" } });
+if (deptKitchen) {
+  deptKitchen = await prisma.department.update({ where: { id: deptKitchen.id }, data: {} });
+} else {
+  deptKitchen = await prisma.department.create({ data: { organizationId: org.id, name: "Kitchen & Culinary" } });
+}
 
-  const deptFoh = await prisma.department.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Front of House & Bar" } },
-    update: {},
-    create: { organizationId: org.id, name: "Front of House & Bar" },
-  });
+  let deptFoh = await prisma.department.findFirst({ where: { organizationId: org.id, name: "Front of House & Bar" } });
+if (deptFoh) {
+  deptFoh = await prisma.department.update({ where: { id: deptFoh.id }, data: {} });
+} else {
+  deptFoh = await prisma.department.create({ data: { organizationId: org.id, name: "Front of House & Bar" } });
+}
 
   // Custom Shift Templates (Office, Kitchen Morning, Split Barista/Server)
-  const officeShift = await prisma.shiftTemplate.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Management Day (08:30 - 17:30)" } },
-    update: {},
-    create: {
+  let officeShift = await prisma.shiftTemplate.findFirst({ where: { organizationId: org.id, name: "Management Day (08:30 - 17:30)" } });
+if (officeShift) {
+  officeShift = await prisma.shiftTemplate.update({ where: { id: officeShift.id }, data: {} });
+} else {
+  officeShift = await prisma.shiftTemplate.create({ data: {
       organizationId: org.id,
       name: "Management Day (08:30 - 17:30)",
       colorHex: "#2B1329",
@@ -62,13 +67,14 @@ async function main() {
       crossesMidnight: false,
       gracePeriodMinutes: 15,
       expectedWorkMins: 480,
-    },
-  });
+    } });
+}
 
-  const morningKitchen = await prisma.shiftTemplate.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Morning Kitchen (06:30 - 15:00)" } },
-    update: {},
-    create: {
+  let morningKitchen = await prisma.shiftTemplate.findFirst({ where: { organizationId: org.id, name: "Morning Kitchen (06:30 - 15:00)" } });
+if (morningKitchen) {
+  morningKitchen = await prisma.shiftTemplate.update({ where: { id: morningKitchen.id }, data: {} });
+} else {
+  morningKitchen = await prisma.shiftTemplate.create({ data: {
       organizationId: org.id,
       name: "Morning Kitchen (06:30 - 15:00)",
       colorHex: "#D97706",
@@ -76,13 +82,14 @@ async function main() {
       crossesMidnight: false,
       gracePeriodMinutes: 10,
       expectedWorkMins: 480,
-    },
-  });
+    } });
+}
 
-  const splitServerShift = await prisma.shiftTemplate.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: "Split Lunch & Dinner (11:00-15:00 & 18:00-22:30)" } },
-    update: {},
-    create: {
+  let splitServerShift = await prisma.shiftTemplate.findFirst({ where: { organizationId: org.id, name: "Split Lunch & Dinner (11:00-15:00 & 18:00-22:30)" } });
+if (splitServerShift) {
+  splitServerShift = await prisma.shiftTemplate.update({ where: { id: splitServerShift.id }, data: {} });
+} else {
+  splitServerShift = await prisma.shiftTemplate.create({ data: {
       organizationId: org.id,
       name: "Split Lunch & Dinner (11:00-15:00 & 18:00-22:30)",
       colorHex: "#0D9488",
@@ -93,8 +100,8 @@ async function main() {
       crossesMidnight: false,
       gracePeriodMinutes: 10,
       expectedWorkMins: 510,
-    },
-  });
+    } });
+}
 
   // Employees
   const gm = await prisma.employee.upsert({
