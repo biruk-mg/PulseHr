@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Fingerprint } from "lucide-react";
 import { prisma } from "@/server/db/prisma";
 import { getCurrentSession } from "@/server/modules/auth/session";
 import { canViewCompensation } from "@/server/modules/auth/rbac";
@@ -73,7 +75,7 @@ export default async function HomePage() {
         <div className="bg-white border border-gray-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-brand-plum">
-              Patch 04 Active • Custom Shift Builder & Roster Engine
+              Patch 05 Active • Biometric Punch & Ethiopian Overtime Engine
             </span>
             <h1 className="text-xl font-bold text-gray-900 mt-1">
               Welcome back, {session.fullName}
@@ -82,13 +84,15 @@ export default async function HomePage() {
               Industry Profile: <span className="font-medium">{org?.industry}</span> • Timezone: {org?.timezone}
             </p>
           </div>
-          <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-lg">
-            Compensation visibility:{" "}
-            <strong>
-              {session.role === "SUPER_ADMIN" || session.role === "HR_MANAGER"
-                ? "All Staff (Admin/HR)"
-                : "Restricted (Own Salary Only)"}
-            </strong>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/attendance"
+              className="px-4 py-2 rounded-lg bg-brand-plum hover:bg-brand-plumHover text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Fingerprint className="w-4 h-4 text-brand-amber" />
+              Attendance & OT Console
+            </Link>
           </div>
         </div>
 
