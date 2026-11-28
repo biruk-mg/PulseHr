@@ -67,7 +67,7 @@ const createShiftSchema = z.object({
   startTime: timeFieldSchema,
   endTime: timeFieldSchema,
   breakMinutes: z.coerce.number().int().min(0).max(240).default(60),
-  graceMinutes: z.coerce.number().int().min(0).max(120).default(10),
+  graceMinutes: z.coerce.number().int().min(0).max(120).optional(),
   isOvernight: z.boolean().default(false),
 });
 
@@ -135,19 +135,25 @@ export async function POST(request: Request) {
       throw new DomainError("Selected location or branch not found.", "404");
     }
 
+    const org = await prisma.organization.findUnique({
+      where: { id: String(session.organizationId) },
+      select: { gracePeriodMinutes: true },
+    });
+    const defaultGrace = org?.gracePeriodMinutes ?? 10;
+
     const crossesMidnight =
-      parsed.isOvernight || toMinutes(parsed.endTime) <= toMinutes(((parsed as any).startTime ?? '08:00'));
+      parsed.isOvernight || toMinutes(parsed.endTime) <= toMinutes(parsed.startTime);
 
     const segments = [
       {
-        start: ((parsed as any).startTime ?? '08:00'),
+        start: parsed.startTime,
         end: parsed.endTime,
         isOvernight: crossesMidnight,
       },
     ];
 
     const expectedWorkMins = computeExpectedWorkMins(
-      ((parsed as any).startTime ?? '08:00'),
+      parsed.startTime,
       parsed.endTime,
       parsed.breakMinutes,
       crossesMidnight
@@ -158,7 +164,7 @@ export async function POST(request: Request) {
         organizationId: String(session.organizationId),
         branchId: branch.id,
         name: parsed.name.trim(),
-        gracePeriodMinutes: parsed.graceMinutes,
+        gracePeriodMinutes: parsed.graceMinutes ?? defaultGrace,
         expectedWorkMins,
         crossesMidnight,
         segments,
@@ -180,7 +186,7 @@ export async function POST(request: Request) {
         "Created shift '" +
         shift.name +
         "' (" +
-        ((parsed as any).startTime ?? '08:00') +
+        parsed.startTime +
         "-" +
         parsed.endTime +
         ") for branch " +

@@ -1,4 +1,4 @@
-// RippleSync HRIS - Complete Multi-Industry Schema (Restaurants, Hotels, Offices)
+// PulseHr HRMS - Multi-Industry Schema (Restaurants, Supermarkets, Spas, Hotels, Offices)
 // Database: Neon PostgreSQL
 
 generator client {
@@ -88,6 +88,11 @@ model Organization {
   enableServiceCharge    Boolean      @default(true)
   enableHealthCertAlerts Boolean      @default(true)
   enableEthiopianTax     Boolean      @default(true)
+  // Attendance & payroll policy (edited from Reports > Policy)
+  gracePeriodMinutes     Int          @default(10) // fallback grace when a day has no shift template
+  deductLateMinutes      Boolean      @default(false)
+  deductAbsentDays       Boolean      @default(true)
+  overtimeEnabled        Boolean      @default(true) // false = overtime is tracked but never paid
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
 
@@ -163,6 +168,9 @@ model Employee {
   email           String           @unique
   phone           String?
   passwordHash    String? // Populated in Patch 03 Auth
+  failedLoginCount Int            @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
   jobTitle        String
   role            SystemRole       @default(EMPLOYEE)
   status          EmploymentStatus @default(ACTIVE)
@@ -345,6 +353,10 @@ model PayrollRun {
   totalEmployeePensionEtb Float    @default(0)
   totalEmployerPensionEtb Float    @default(0)
   totalNetEtb             Float    @default(0)
+  // DRAFT -> CALCULATED -> FINALIZED. FINALIZED runs cannot be recalculated and lock attendance.
+  finalizedAt             DateTime?
+  finalizedById           String?
+  rulesVersion            String? // which tax/pension/overtime rule set produced this run
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 

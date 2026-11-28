@@ -46,6 +46,7 @@ interface PolicyState {
   gracePeriodMinutes: number;
   deductLateMinutes: boolean;
   deductAbsentDays: boolean;
+  overtimeEnabled: boolean;
 }
 
 interface FilterOption {
@@ -132,7 +133,12 @@ export function ReportsAndPolicyView({
       if (res.ok) {
         setSavedMsg("Company attendance & deduction policy saved.");
         router.refresh();
+      } else {
+        const json = await res.json().catch(() => null);
+        setSavedMsg("Could not save: " + (json?.error?.message ?? "request failed"));
       }
+    } catch {
+      setSavedMsg("Could not save: network error");
     } finally {
       setSaving(false);
     }
@@ -422,8 +428,11 @@ export function ReportsAndPolicyView({
 
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">
-              Grace Period Before Counting Late (minutes)
+              Default Grace Period for Shifts (minutes)
             </label>
+            <p className="text-[11px] text-gray-500 mb-1.5">
+              Used for new shifts. Each shift keeps its own grace period, which is what lateness is measured against.
+            </p>
             <input
               type="number"
               min={0}
@@ -465,6 +474,23 @@ export function ReportsAndPolicyView({
               checked={policy.deductAbsentDays}
               onChange={(e) =>
                 setPolicy((p) => ({ ...p, deductAbsentDays: e.target.checked }))
+              }
+              className="h-4 w-4 accent-[#260D29]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 cursor-pointer">
+            <div>
+              <div className="text-xs font-bold text-gray-900">Pay Overtime</div>
+              <div className="text-[11px] text-gray-500">
+                When off, overtime is still recorded on attendance but adds nothing to pay.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={policy.overtimeEnabled}
+              onChange={(e) =>
+                setPolicy((p) => ({ ...p, overtimeEnabled: e.target.checked }))
               }
               className="h-4 w-4 accent-[#260D29]"
             />

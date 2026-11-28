@@ -1,3 +1,4 @@
+import { toEatYmd } from "@/server/shared/eat-time";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
 import { recomputeEmployeeDayAttendance } from "@/server/modules/attendance/recompute-day";
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
           punchedAt: punchDate,
                     rawPayload: JSON.stringify(item),
             biometricUserId: item.biometricUserId.trim(),
-            source: "WEBHOOK" as any,
+            source: "BIOMETRIC_WEBHOOK",
         },
       });
 
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
         computed = await recomputeEmployeeDayAttendance({
           organizationId: org.id,
           employeeId: employee.id,
-          workDate: punchDate,
+          workDateYmd: toEatYmd(punchDate),
         });
       }
 
