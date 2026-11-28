@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, ArrowRight, ArrowLeft } from "lucide-react";
 
+// Demo quick-fill is for local development only. Set NEXT_PUBLIC_SHOW_DEMO_LOGIN=true to show it.
+const SHOW_DEMO = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN === "true";
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD ?? "";
+
 const DEMO_ACCOUNTS = [
   { label: "Super Admin (GM)", email: "selam.tadesse@habeshatable.et", role: "Full Access & Payroll" },
   { label: "Dept Manager (Head Chef)", email: "dawit.bekele@habeshatable.et", role: "Kitchen Roster & Attendance" },
@@ -13,8 +17,8 @@ const DEMO_ACCOUNTS = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("selam.tadesse@habeshatable.et");
-  const [password, setPassword] = useState("Pass1234!");
+  const [email, setEmail] = useState(SHOW_DEMO ? DEMO_ACCOUNTS[0]!.email : "");
+  const [password, setPassword] = useState(SHOW_DEMO ? DEMO_PASSWORD : "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -110,9 +114,10 @@ export default function LoginPage() {
             <ArrowRight className="w-4 h-4" />
           </button>
 
+          {SHOW_DEMO && (
           <div className="pt-4 border-t border-gray-100">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
-              Quick-Fill Seeded Demo Roles (Password: Pass1234!)
+              Quick-Fill Seeded Demo Roles (development only)
             </p>
             <div className="space-y-1.5">
               {DEMO_ACCOUNTS.map((acc) => (
@@ -121,7 +126,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setEmail(acc.email);
-                    setPassword("Pass1234!");
+                    setPassword(DEMO_PASSWORD);
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg border border-gray-200 hover:border-brand-amber hover:bg-amber-50/40 transition flex items-center justify-between"
                 >
@@ -136,6 +141,7 @@ export default function LoginPage() {
               ))}
             </div>
           </div>
+          )}
         </form>
       </div>
     </main>

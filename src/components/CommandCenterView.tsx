@@ -130,7 +130,7 @@ export function CommandCenterView({
       const now = new Date();
       const checkIn = new Date(now.getTime() - 9 * 60 * 60 * 1000).toISOString();
       const checkOut = now.toISOString();
-      const res = await fetch("/api/biometric/webhook", {
+      const res = await fetch("/api/attendance/punch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

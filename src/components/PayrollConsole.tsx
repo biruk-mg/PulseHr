@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Wallet, Calculator, CheckCircle2 } from "lucide-react";
+import { Wallet, Calculator, CheckCircle2, Lock, Unlock, AlertTriangle, Printer } from "lucide-react";
 
 interface PayslipItem {
   id: string;
@@ -11,6 +11,10 @@ interface PayslipItem {
   overtimePayEtb: number;
   serviceChargePayEtb: number;
   allowancesEtb: number;
+  lateMinutesCount: number;
+  absentDaysCount: number;
+  lateDeductionEtb: number;
+  absenceDeductionEtb: number;
   grossPayEtb: number;
   taxableIncomeEtb: number;
   incomeTaxEtb: number;
@@ -29,6 +33,8 @@ interface PayrollRunItem {
   id: string;
   periodMonth: string;
   status: string;
+  finalizedAt: string | null;
+  rulesVersion: string | null;
   serviceChargePoolEtb: number;
   totalGrossEtb: number;
   totalTaxEtb: number;
@@ -58,6 +64,7 @@ export function PayrollConsole({
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const activeRun = runs.find((r) => r.id === selectedRunId) ?? runs[0] ?? null;
 
@@ -66,6 +73,7 @@ export function PayrollConsole({
     setSubmitting(true);
     setMessage(null);
     setError(null);
+    setWarnings([]);
 
     try {
       const res = await fetch("/api/payroll/runs", {
@@ -81,7 +89,8 @@ export function PayrollConsole({
         setError(json?.error?.message || "Failed to generate payroll run");
       } else {
         setSelectedRunId(json.data.id);
-        setMessage(`Generated Ethiopian payroll run for ${json.data.periodMonth} (${json.data.payslips.length} payslips)`);
+        setMessage(`Calculated payroll for ${json.data.periodMonth} (${json.data.payslips.length} payslips). Check it, then finalize.`);
+        setWarnings(Array.isArray(json.data.warnings) ? json.data.warnings : []);
         router.refresh();
       }
     } catch {
@@ -89,6 +98,52 @@ export function PayrollConsole({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function postRunAction(url: string, body: unknown, okMessage: string) {
+    setSubmitting(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        return { ok: false as const, code: json?.error?.code as string | undefined, message: (json?.error?.message as string) || "Request failed" };
+      }
+      setMessage(okMessage);
+      router.refresh();
+      return { ok: true as const };
+    } catch {
+      return { ok: false as const, code: undefined, message: "Network error" };
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleFinalize() {
+    if (!activeRun) return;
+    if (!window.confirm(`Finalize payroll for ${activeRun.periodMonth}? This locks the payslips and the month's attendance.`)) return;
+    let result = await postRunAction(`/api/payroll/runs/${activeRun.id}/finalize`, {}, `Payroll for ${activeRun.periodMonth} finalized.`);
+    if (!result.ok && result.code === "UNRESOLVED_EXCEPTIONS") {
+      if (window.confirm(result.message + "\n\nFinalize anyway?")) {
+        result = await postRunAction(`/api/payroll/runs/${activeRun.id}/finalize`, { acknowledgeExceptions: true }, `Payroll for ${activeRun.periodMonth} finalized with acknowledged exceptions.`);
+      } else {
+        return;
+      }
+    }
+    if (!result.ok) setError(result.message);
+  }
+
+  async function handleReopen() {
+    if (!activeRun) return;
+    const reason = window.prompt(`Why is ${activeRun.periodMonth} being reopened? (recorded in the audit log)`);
+    if (!reason) return;
+    const result = await postRunAction(`/api/payroll/runs/${activeRun.id}/reopen`, { reason }, `Payroll for ${activeRun.periodMonth} reopened.`);
+    if (!result.ok) setError(result.message);
   }
 
   return (
@@ -102,6 +157,20 @@ export function PayrollConsole({
       {error && (
         <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
           {error}
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+          <div className="font-semibold flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Check before finalizing
+          </div>
+          <ul className="list-disc pl-5 space-y-0.5">
+            {warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -167,6 +236,47 @@ export function PayrollConsole({
 
       {activeRun && (
         <>
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-gray-200 rounded-xl px-5 py-3">
+            <div className="text-xs text-gray-700">
+              <span
+                className={
+                  "inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold mr-2 " +
+                  (activeRun.status === "FINALIZED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")
+                }
+              >
+                {activeRun.status === "FINALIZED" ? <Lock className="w-3 h-3" /> : null}
+                {activeRun.status}
+              </span>
+              {activeRun.periodMonth}
+              {activeRun.finalizedAt ? ` • finalized ${new Date(activeRun.finalizedAt).toLocaleString()}` : " • draft, not yet final"}
+              {activeRun.rulesVersion ? ` • rules ${activeRun.rulesVersion}` : ""}
+            </div>
+            <div className="flex items-center gap-2">
+              {canRunPayroll && activeRun.status === "CALCULATED" && (
+                <button
+                  type="button"
+                  onClick={handleFinalize}
+                  disabled={submitting}
+                  className="py-1.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Finalize payroll
+                </button>
+              )}
+              {role === "SUPER_ADMIN" && activeRun.status === "FINALIZED" && (
+                <button
+                  type="button"
+                  onClick={handleReopen}
+                  disabled={submitting}
+                  className="py-1.5 px-3 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  Reopen
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <div className="bg-white border border-gray-200 rounded-xl p-4">
               <div className="text-[11px] text-gray-500">Total Gross Pay</div>
@@ -209,9 +319,11 @@ export function PayrollConsole({
                   <th className="py-3 px-4 font-semibold">Overtime</th>
                   <th className="py-3 px-4 font-semibold">Service Chg</th>
                   <th className="py-3 px-4 font-semibold">Gross</th>
+                  <th className="py-3 px-4 font-semibold text-rose-700">Absent / Late</th>
                   <th className="py-3 px-4 font-semibold text-rose-700">Income Tax</th>
                   <th className="py-3 px-4 font-semibold text-amber-800">Pension (7%)</th>
                   <th className="py-3 px-4 font-semibold text-emerald-800">Net Pay</th>
+                  <th className="py-3 px-4 font-semibold">Payslip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -229,9 +341,26 @@ export function PayrollConsole({
                     <td className="py-3 px-4 font-medium text-brand-plum">{fmtEtb(slip.overtimePayEtb)}</td>
                     <td className="py-3 px-4">{fmtEtb(slip.serviceChargePayEtb)}</td>
                     <td className="py-3 px-4 font-semibold">{fmtEtb(slip.grossPayEtb)}</td>
+                    <td className="py-3 px-4 text-rose-700">
+                      -{fmtEtb(slip.absenceDeductionEtb + slip.lateDeductionEtb)}
+                      <div className="text-[10px] text-gray-500">
+                        {slip.absentDaysCount}d absent • {slip.lateMinutesCount}m late
+                      </div>
+                    </td>
                     <td className="py-3 px-4 text-rose-700">-{fmtEtb(slip.incomeTaxEtb)}</td>
                     <td className="py-3 px-4 text-amber-800">-{fmtEtb(slip.employeePensionEtb)}</td>
                     <td className="py-3 px-4 font-bold text-emerald-700">{fmtEtb(slip.netPayEtb)}</td>
+                    <td className="py-3 px-4">
+                      <a
+                        href={"/payslips/" + slip.id}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-brand-plum font-semibold hover:underline"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Open
+                      </a>
+                    </td>
                   </tr>
                 ))}
               </tbody>

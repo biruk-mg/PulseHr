@@ -1,162 +1,183 @@
-import { DayOfWeek } from "@prisma/client";
+import { eatHour, MINUTE_MS } from "../../shared/eat-time";
 
 export interface OvertimeBreakdown {
   workedMinutes: number;
   regularMinutes: number;
-  ot15Minutes: number; // 1.5x standard overtime
-  ot175Minutes: number; // 1.75x night overtime (22:00 - 06:00)
-  ot20Minutes: number; // 2.0x weekly rest day work
-  ot25Minutes: number; // 2.5x public holiday work
+  ot15Minutes: number; // 1.5x overtime on a normal day, 06:00-22:00 EAT
+  ot175Minutes: number; // 1.75x overtime on a normal day, 22:00-06:00 EAT
+  ot20Minutes: number; // 2.0x all hours worked on the weekly rest day
+  ot25Minutes: number; // 2.5x all hours worked on a public holiday
   isRestDay: boolean;
   isHoliday: boolean;
   shiftName: string | null;
+  /** Complete IN/OUT pairs used for the calculation. */
+  pairsCount: number;
+  /** True when the punches cannot be trusted (missing OUT, absurdly long span). */
+  hasException: boolean;
+  exceptionReason: string | null;
 }
 
-const JS_DAY_TO_ENUM: DayOfWeek[] = [
-  "SUNDAY",
-  "MONDAY",
-  "TUESDAY",
-  "WEDNESDAY",
-  "THURSDAY",
-  "FRIDAY",
-  "SATURDAY",
-];
-
-export function dateToDayOfWeek(date: Date): DayOfWeek {
-  return JS_DAY_TO_ENUM[date.getUTCDay()] ?? ('MONDAY' as DayOfWeek);
+export interface WorkSpan {
+  start: Date;
+  end: Date;
 }
 
-function parseHHMMToMinutes(hhmm: string): number {
-  const [h = 0, m = 0] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-}
-
-export function getScheduledMinutesForShift(shift: {
-  startTime: string;
-  endTime: string;
-  isSplitShift: boolean;
-  secondStartTime: string | null;
-  secondEndTime: string | null;
-  isOvernight: boolean;
-  unpaidBreakMinutes: number;
-}): number {
-  let start = parseHHMMToMinutes(shift.startTime);
-  let end = parseHHMMToMinutes(shift.endTime);
-  if (shift.isOvernight && end <= start) end += 24 * 60;
-  let total = Math.max(0, end - start);
-
-  if (shift.isSplitShift && shift.secondStartTime && shift.secondEndTime) {
-    let s2 = parseHHMMToMinutes(shift.secondStartTime);
-    let e2 = parseHHMMToMinutes(shift.secondEndTime);
-    if (e2 <= s2) e2 += 24 * 60;
-    total += Math.max(0, e2 - s2);
-  }
-
-  return Math.max(60, total - (shift.unpaidBreakMinutes || 0));
-}
+/** Spans longer than this are treated as a missed punch, not as real work. */
+export const MAX_SPAN_MINUTES = 18 * 60;
+/** A second punch this close to the previous one is a double tap on the device. */
+export const DUPLICATE_PUNCH_SECONDS = 60;
 
 /**
- * Checks whether a given UTC minute-of-day falls in Ethiopian night window (22:00 - 06:00).
- * Note: For Addis Ababa (UTC+3), 22:00 EAT is 19:00 UTC and 06:00 EAT is 03:00 UTC.
- * We evaluate using local/EAT offset (+3h) so night shift rules match Addis Ababa clock time.
+ * Sorts punches, drops double taps, then pairs them in order: IN, OUT, IN, OUT...
+ * Devices do not reliably report IN/OUT direction, so position decides.
  */
-function isNightMinuteInAddis(utcDate: Date): boolean {
-  const addisMs = utcDate.getTime() + 3 * 60 * 60 * 1000;
-  const addisDate = new Date(addisMs);
-  const hour = addisDate.getUTCHours();
+export function pairPunches(punches: Date[]): {
+  spans: WorkSpan[];
+  hasDanglingPunch: boolean;
+  hasOversizedSpan: boolean;
+  uniquePunchCount: number;
+} {
+  const sorted = [...punches].sort((a, b) => a.getTime() - b.getTime());
+  const unique: Date[] = [];
+  for (const p of sorted) {
+    const prev = unique[unique.length - 1];
+    if (prev && p.getTime() - prev.getTime() < DUPLICATE_PUNCH_SECONDS * 1000) continue;
+    unique.push(p);
+  }
+
+  const spans: WorkSpan[] = [];
+  let hasOversizedSpan = false;
+  for (let i = 0; i + 1 < unique.length; i += 2) {
+    const start = unique[i];
+    const end = unique[i + 1];
+    if (!start || !end) continue;
+    const minutes = Math.round((end.getTime() - start.getTime()) / MINUTE_MS);
+    if (minutes > MAX_SPAN_MINUTES) {
+      hasOversizedSpan = true;
+      continue;
+    }
+    if (minutes > 0) spans.push({ start, end });
+  }
+
+  return {
+    spans,
+    hasDanglingPunch: unique.length % 2 === 1,
+    hasOversizedSpan,
+    uniquePunchCount: unique.length,
+  };
+}
+
+function isNightHour(hour: number): boolean {
   return hour >= 22 || hour < 6;
 }
 
 /**
- * Computes Ethiopian Labour Proclamation overtime buckets from chronological punch timestamps.
- * Pair punches sequentially: (IN, OUT), (IN, OUT) — supporting split shifts & extra OT punches.
+ * Computes overtime buckets under Labour Proclamation 1156/2019 conventions:
+ *  - public holiday: every minute worked is 2.5x
+ *  - weekly rest day: every minute worked is 2.0x
+ *  - normal day: minutes beyond the scheduled paid minutes are overtime, 1.5x by day,
+ *    1.75x when they fall between 22:00 and 06:00 EAT. Overtime is the *tail* of the
+ *    working time, so a night shift is not overtime merely because it is at night.
+ *
+ * `unpaidBreakMinutes` is deducted from the worked time only when the day has a single
+ * IN/OUT pair that is longer than the paid shift length, because staff normally do not punch
+ * out for a break. If they do punch out (two or more pairs), the gap is already excluded.
  */
 export function calculateEthiopianOvertime(params: {
   punches: Date[];
   scheduledMinutes: number;
+  unpaidBreakMinutes?: number;
   isRestDay: boolean;
   isHoliday: boolean;
   shiftName: string | null;
 }): OvertimeBreakdown {
   const { punches, scheduledMinutes, isRestDay, isHoliday, shiftName } = params;
-  const sorted = [...punches].sort((a, b) => a.getTime() - b.getTime());
+  const paired = pairPunches(punches);
 
-  let workedMinutes = 0;
-  let nightWorkedMinutes = 0;
+  let exceptionReason: string | null = null;
+  if (paired.hasDanglingPunch) exceptionReason = "Missing OUT punch (odd number of punches)";
+  else if (paired.hasOversizedSpan) exceptionReason = "A punch pair spans more than 18 hours";
 
-  for (let i = 0; i + 1 < sorted.length; i += 2) {
-    const start = sorted[i];
-    const end = sorted[i + 1];
-    if (!start || !end || end <= start) continue;
-
-    const spanMinutes = Math.round((end!.getTime() - start!.getTime()) / 60000);
-    // Guard against accidental duplicate/erroneous >18h single punch span
-    if (spanMinutes <= 0 || spanMinutes > 18 * 60) continue;
-
-    workedMinutes += spanMinutes;
-
-    // Walk minute-by-minute (or 5-min steps for speed) to count night window minutes
-    const step = 5;
-    let nightSteps = 0;
-    let totalSteps = 0;
-    for (let t = start!.getTime(); t < end!.getTime(); t += step * 60000) {
-      totalSteps++;
-      if (isNightMinuteInAddis(new Date(t))) {
-        nightSteps++;
-      }
-    }
-    if (totalSteps > 0) {
-      nightWorkedMinutes += Math.round((nightSteps / totalSteps) * spanMinutes);
-    }
-  }
-
-  // Public holiday (2.5x) takes highest priority
-  if (isHoliday) {
-    return {
-      workedMinutes,
-      regularMinutes: 0,
-      ot15Minutes: 0,
-      ot175Minutes: 0,
-      ot20Minutes: 0,
-      ot25Minutes: workedMinutes,
-      isRestDay,
-      isHoliday: true,
-      shiftName,
-    };
-  }
-
-  // Weekly rest day (2.0x) applies to all hours worked on assigned rest day
-  if (isRestDay) {
-    return {
-      workedMinutes,
-      regularMinutes: 0,
-      ot15Minutes: 0,
-      ot175Minutes: 0,
-      ot20Minutes: workedMinutes,
-      ot25Minutes: 0,
-      isRestDay: true,
-      isHoliday: false,
-      shiftName,
-    };
-  }
-
-  // Standard working day
-  const regularMinutes = Math.min(workedMinutes, scheduledMinutes);
-  const totalOvertimeMinutes = Math.max(0, workedMinutes - scheduledMinutes);
-
-  // Night overtime (1.75x) applies to overtime / night hours (22:00 - 06:00)
-  const ot175Minutes = Math.min(totalOvertimeMinutes, nightWorkedMinutes);
-  const ot15Minutes = Math.max(0, totalOvertimeMinutes - ot175Minutes);
-
-  return {
-    workedMinutes,
-    regularMinutes,
-    ot15Minutes,
-    ot175Minutes,
+  const emptyBreakdown = (): OvertimeBreakdown => ({
+    workedMinutes: 0,
+    regularMinutes: 0,
+    ot15Minutes: 0,
+    ot175Minutes: 0,
     ot20Minutes: 0,
     ot25Minutes: 0,
-    isRestDay: false,
-    isHoliday: false,
+    isRestDay,
+    isHoliday,
     shiftName,
+    pairsCount: 0,
+    hasException: exceptionReason !== null,
+    exceptionReason,
+  });
+
+  if (paired.spans.length === 0) return emptyBreakdown();
+
+  let breakToDeduct = 0;
+  if (paired.spans.length === 1 && (params.unpaidBreakMinutes ?? 0) > 0) {
+    const only = paired.spans[0]!;
+    const spanMinutes = Math.round((only.end.getTime() - only.start.getTime()) / MINUTE_MS);
+    // Only deduct when the person was present longer than the paid shift length: only then
+    // must the break have been taken inside the span. A half day (shorter than the paid
+    // minutes) has no break to take.
+    if (spanMinutes > scheduledMinutes) {
+      breakToDeduct = params.unpaidBreakMinutes ?? 0;
+    }
+  }
+
+  const rawWorked = paired.spans.reduce(
+    (sum, s) => sum + Math.round((s.end.getTime() - s.start.getTime()) / MINUTE_MS),
+    0
+  );
+  const workedMinutes = Math.max(0, rawWorked - breakToDeduct);
+
+  const base = {
+    workedMinutes,
+    isRestDay,
+    isHoliday,
+    shiftName,
+    pairsCount: paired.spans.length,
+    hasException: exceptionReason !== null,
+    exceptionReason,
+  };
+
+  if (isHoliday) {
+    return { ...base, regularMinutes: 0, ot15Minutes: 0, ot175Minutes: 0, ot20Minutes: 0, ot25Minutes: workedMinutes };
+  }
+  if (isRestDay) {
+    return { ...base, regularMinutes: 0, ot15Minutes: 0, ot175Minutes: 0, ot20Minutes: workedMinutes, ot25Minutes: 0 };
+  }
+
+  // Walk the worked time in order. The first `scheduledMinutes` are regular; the rest is overtime.
+  // The unpaid break is taken out of the front of the first span so the tail stays at the end.
+  let remainingBreak = breakToDeduct;
+  let counted = 0;
+  let ot15 = 0;
+  let ot175 = 0;
+
+  for (const span of paired.spans) {
+    const spanMinutes = Math.round((span.end.getTime() - span.start.getTime()) / MINUTE_MS);
+    for (let i = 0; i < spanMinutes; i++) {
+      if (remainingBreak > 0) {
+        remainingBreak -= 1;
+        continue;
+      }
+      counted += 1;
+      if (counted <= scheduledMinutes) continue;
+      const minuteStart = new Date(span.start.getTime() + i * MINUTE_MS);
+      if (isNightHour(eatHour(minuteStart))) ot175 += 1;
+      else ot15 += 1;
+    }
+  }
+
+  return {
+    ...base,
+    regularMinutes: Math.min(workedMinutes, scheduledMinutes),
+    ot15Minutes: ot15,
+    ot175Minutes: ot175,
+    ot20Minutes: 0,
+    ot25Minutes: 0,
   };
 }

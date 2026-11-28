@@ -1,10 +1,18 @@
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
 import { requireMinRole, requireSession } from "@/server/modules/auth/rbac";
-import { recomputeEmployeeDayAttendance } from "@/server/modules/attendance/recompute-day";
+import { recomputeOrganizationDay } from "@/server/modules/attendance/recompute-day";
+import { isValidYmd, toEatYmd } from "@/server/shared/eat-time";
+import { DomainError } from "@/server/shared/errors";
 import { handleApiError, ok } from "@/server/shared/http";
 
 export const dynamic = "force-dynamic";
+
+function parseInstant(value: string): Date {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) throw new DomainError("Invalid work date.", "VALIDATION_ERROR", 422);
+  return d;
+}
 
 const recomputeSchema = z.object({
   employeeId: z.string().optional(),
@@ -49,21 +57,20 @@ export async function POST(request: Request) {
     const session = await requireMinRole("DEPARTMENT_MANAGER");
     const body = await request.json().catch(() => ({}));
     const { employeeId, workDate } = recomputeSchema.parse(body);
-    const targetDate = workDate ? new Date(workDate) : new Date();
+    // Accept either YYYY-MM-DD or a full ISO timestamp; the EAT calendar date of it is used.
+    const ymd = workDate
+      ? /^\d{4}-\d{2}-\d{2}$/.test(workDate)
+        ? workDate
+        : toEatYmd(parseInstant(workDate))
+      : toEatYmd(new Date());
+    if (!isValidYmd(ymd)) throw new DomainError("Invalid work date.", "VALIDATION_ERROR", 422);
 
-    const employees = employeeId
-      ? await prisma.employee.findMany({ where: { id: employeeId, organizationId: session.organizationId } })
-      : await prisma.employee.findMany({ where: { organizationId: session.organizationId } });
-
-    const updated = [];
-    for (const emp of employees) {
-      const res = await recomputeEmployeeDayAttendance({
-        organizationId: session.organizationId,
-        employeeId: emp.id,
-        workDate: targetDate,
-      });
-      if (res?.record) updated.push(res.record);
-    }
+    const summary = await recomputeOrganizationDay({
+      organizationId: session.organizationId,
+      workDateYmd: ymd,
+      employeeId,
+    });
+    const updated = summary.records;
 
     return ok({ recomputedCount: updated.length, records: updated });
   } catch (error) {

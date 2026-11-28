@@ -1,5 +1,5 @@
 {
-  "name": "ripplesync-hrms",
+  "name": "pulsehr",
   "version": "0.8.0",
   "private": true,
   "scripts": {
@@ -8,11 +8,13 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "tsx --env-file=.env prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "db:seed:delmela": "node --env-file=.env prisma/seed-delmela.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.4.0",

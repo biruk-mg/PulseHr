@@ -16,6 +16,11 @@ const config: Config = {
           amberHover: "#E09212",
           canvas: "#F8F9FA",
         },
+        // Landing page palette (kept separate so the app's own brand colours do not change)
+        lp: {
+          plum: { DEFAULT: "#210926", deep: "#18061c", muted: "#4a2d52" },
+          amber: { DEFAULT: "#d97706", light: "#f59e0b", soft: "#fef3c7" },
+        },
       },
     },
   },

@@ -63,7 +63,7 @@ export function AttendanceConsole({
       const startIso = new Date(`${workDateStr}T${inTime}:00+03:00`).toISOString();
       const endIso = new Date(`${workDateStr}T${outTime}:00+03:00`).toISOString();
 
-      const res = await fetch("/api/biometric/webhook", {
+      const res = await fetch("/api/attendance/punch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -96,7 +96,7 @@ export function AttendanceConsole({
 
     try {
       const iso = new Date(singleClock).toISOString();
-      const res = await fetch("/api/biometric/webhook", {
+      const res = await fetch("/api/attendance/punch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -159,10 +159,10 @@ export function AttendanceConsole({
           <div>
             <h2 className="font-semibold text-gray-900 flex items-center gap-2">
               <Fingerprint className="w-4 h-4 text-brand-plum" />
-              ZKTeco Biometric Punch Simulator & Webhook Tester
+              Manual Punch Entry & Simulator
             </h2>
             <p className="text-xs text-gray-500">
-              Posts to <code className="bg-gray-100 px-1.5 py-0.5 rounded">/api/biometric/webhook</code> and automatically calculates 1.5x, 1.75x night, 2.0x rest day & 2.5x holiday OT.
+              Posts to <code className="bg-gray-100 px-1.5 py-0.5 rounded">/api/attendance/punch</code> and automatically calculates 1.5x, 1.75x night, 2.0x rest day & 2.5x holiday OT.
             </p>
           </div>
 

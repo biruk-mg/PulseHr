@@ -11,18 +11,25 @@ const policySchema = z.object({
   deductLateMinutes: z.boolean().optional(),
   deductAbsentDays: z.boolean().optional(),
   enableServiceCharge: z.boolean().optional(),
+  overtimeEnabled: z.boolean().optional(),
 });
+
+const POLICY_SELECT = {
+  id: true,
+  name: true,
+  enableServiceCharge: true,
+  gracePeriodMinutes: true,
+  deductLateMinutes: true,
+  deductAbsentDays: true,
+  overtimeEnabled: true,
+} as const;
 
 export async function GET() {
   try {
     const session = await requireSession();
     const org = await prisma.organization.findUnique({
       where: { id: session.organizationId },
-      select: {
-        id: true,
-        name: true,
-        enableServiceCharge: true,
-      },
+      select: POLICY_SELECT,
     });
     return ok(org);
   } catch (error) {
@@ -39,24 +46,13 @@ export async function PATCH(request: Request) {
     const updated = await prisma.organization.update({
       where: { id: session.organizationId },
       data: {
-        ...(typeof (parsed as any).gracePeriodMinutes === "number"
-          ? { gracePeriodMinutes: (parsed as any).gracePeriodMinutes ?? 10 }
-          : {}),
-        ...(typeof (parsed as any).deductLateMinutes === "boolean"
-          ? { deductLateMinutes: (parsed as any).deductLateMinutes ?? false }
-          : {}),
-        ...(typeof (parsed as any).deductAbsentDays === "boolean"
-          ? { deductAbsentDays: (parsed as any).deductAbsentDays ?? false }
-          : {}),
-        ...(typeof parsed.enableServiceCharge === "boolean"
-          ? { enableServiceCharge: parsed.enableServiceCharge }
-          : {}),
+        ...(parsed.gracePeriodMinutes !== undefined ? { gracePeriodMinutes: parsed.gracePeriodMinutes } : {}),
+        ...(parsed.deductLateMinutes !== undefined ? { deductLateMinutes: parsed.deductLateMinutes } : {}),
+        ...(parsed.deductAbsentDays !== undefined ? { deductAbsentDays: parsed.deductAbsentDays } : {}),
+        ...(parsed.enableServiceCharge !== undefined ? { enableServiceCharge: parsed.enableServiceCharge } : {}),
+        ...(parsed.overtimeEnabled !== undefined ? { overtimeEnabled: parsed.overtimeEnabled } : {}),
       },
-      select: {
-        id: true,
-        name: true,
-        enableServiceCharge: true,
-      },
+      select: POLICY_SELECT,
     });
 
     await recordAuditLog({
@@ -68,12 +64,8 @@ export async function PATCH(request: Request) {
       entityType: "Organization",
       entityId: updated.id,
       details:
-        "Grace: " +
-        ((updated as any).gracePeriodMinutes ?? 10) +
-        "m | Deduct late: " +
-        ((updated as any).deductLateMinutes ?? false ? "YES" : "NO") +
-        " | Deduct absent: " +
-        ((updated as any).deductAbsentDays ?? false ? "YES" : "NO"),
+        `Grace: ${updated.gracePeriodMinutes}m | Deduct late: ${updated.deductLateMinutes ? "YES" : "NO"}` +
+        ` | Deduct absent: ${updated.deductAbsentDays ? "YES" : "NO"} | Overtime paid: ${updated.overtimeEnabled ? "YES" : "NO"}`,
     });
 
     return ok(updated);

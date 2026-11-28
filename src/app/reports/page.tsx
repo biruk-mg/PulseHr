@@ -118,9 +118,10 @@ export default async function ReportsPage() {
       <ReportsAndPolicyView
         canManagePolicy={canManagePolicy}
         initialPolicy={{
-          gracePeriodMinutes: (org as any)?.gracePeriodMinutes ?? 10,
-          deductLateMinutes: (org as any)?.deductLateMinutes ?? false,
-          deductAbsentDays: (org as any)?.deductAbsentDays ?? true,
+          gracePeriodMinutes: org?.gracePeriodMinutes ?? 10,
+          deductLateMinutes: org?.deductLateMinutes ?? false,
+          deductAbsentDays: org?.deductAbsentDays ?? true,
+          overtimeEnabled: org?.overtimeEnabled ?? true,
         }}
         branches={branches}
         departments={departments.map((d) => ({

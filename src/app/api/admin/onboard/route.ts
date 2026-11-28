@@ -17,7 +17,7 @@ const onboardSchema = z.object({
   hrFirstName: z.string().min(1).max(80),
   hrLastName: z.string().min(1).max(80),
   hrEmail: z.string().email(),
-  hrPassword: z.string().min(6).max(120),
+  hrPassword: z.string().min(10, "Use at least 10 characters").max(120),
   hrPhone: z.string().max(40).optional(),
 });
 

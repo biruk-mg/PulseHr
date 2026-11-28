@@ -1,110 +1,83 @@
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
-import { recomputeEmployeeDayAttendance } from "@/server/modules/attendance/recompute-day";
-import { DomainError, UnauthorizedError } from "@/server/shared/errors";
+import { ingestPunches, MAX_PUNCHES_PER_REQUEST } from "@/server/modules/attendance/ingest-punches";
+import { extractDeviceKey, verifyDeviceKey } from "@/server/modules/biometric/device-auth";
+import { UnauthorizedError } from "@/server/shared/errors";
 import { handleApiError, ok } from "@/server/shared/http";
 
-const singlePunchSchema = z.object({
-  biometricUserId: z.string().min(1),
-  punchTime: z.string().datetime(),
-  punchType: z.string().optional().default("AUTO"),
-  deviceSerial: z.string().optional().default("ZK-SIM-01"),
-  organizationSlug: z.string().optional().default("habesha-table-group"),
+export const dynamic = "force-dynamic";
+
+/**
+ * Punch ingestion for biometric terminals (or the bridge program that reads them).
+ *
+ * Authentication is per device: send the device's serial in `x-device-serial` (or the
+ * body's `deviceSerial`) and its key in `x-device-key` (or `Authorization: Bearer`).
+ * The organisation is taken from the registered device, never from the request, so one
+ * tenant cannot write punches into another. Register devices with POST /api/devices.
+ */
+
+const punchSchema = z.object({
+  biometricUserId: z.union([z.string(), z.number()]).transform((v) => String(v).trim()).pipe(z.string().min(1)),
+  punchTime: z.string().datetime({ offset: true }),
+  punchType: z.string().max(40).optional(),
+  verifyMode: z.string().max(40).optional(),
 });
 
-const webhookPayloadSchema = z.union([
-  singlePunchSchema,
+const bodySchema = z.union([
   z.object({
-    deviceSerial: z.string().optional().default("ZK-SIM-01"),
-    organizationSlug: z.string().optional().default("habesha-table-group"),
-    punches: z.array(singlePunchSchema).min(1),
+    deviceSerial: z.string().optional(),
+    punches: z.array(punchSchema).min(1).max(MAX_PUNCHES_PER_REQUEST),
   }),
+  punchSchema.extend({ deviceSerial: z.string().optional() }),
 ]);
+
+/** Allowed clock drift for punches that claim to be in the future. */
+const FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
 
 export async function POST(request: Request) {
   try {
-    const configuredSecret = process.env.BIOMETRIC_WEBHOOK_SECRET;
-    if (configuredSecret && configuredSecret !== "change-me-biometric-secret") {
-      const providedSecret = request.headers.get("x-biometric-secret");
-      if (providedSecret !== configuredSecret) {
-        throw new UnauthorizedError("Invalid x-biometric-secret header");
-      }
-    }
+    const key = extractDeviceKey(request.headers);
+    const rawBody: unknown = await request.json().catch(() => null);
+    const bodySerial =
+      rawBody && typeof rawBody === "object" && "deviceSerial" in rawBody
+        ? String((rawBody as { deviceSerial?: unknown }).deviceSerial ?? "")
+        : "";
+    const serial = (request.headers.get("x-device-serial") ?? bodySerial).trim();
 
-    const rawBody = await request.json();
-    const parsed = webhookPayloadSchema.parse(rawBody);
+    // One generic message for every failure so the endpoint does not reveal which serials exist.
+    const deny = () => new UnauthorizedError("Invalid device credentials");
+    if (!key || !serial) throw deny();
 
-    const orgSlug = "punches" in parsed ? parsed.organizationSlug : parsed.organizationSlug;
-    const org = await prisma.organization.findUnique({ where: { slug: orgSlug } });
-    if (!org) {
-      throw new DomainError(`Organization "${orgSlug}" not found`, "NOT_FOUND");
-    }
+    const device = await prisma.biometricDevice.findUnique({ where: { serialNumber: serial } });
+    if (!device || !verifyDeviceKey(key, device.apiKeyHash)) throw deny();
 
-    const deviceSerial = "punches" in parsed ? parsed.deviceSerial : parsed.deviceSerial;
-    let device = await prisma.biometricDevice.findFirst({
-      where: { organizationId: org.id, serialNumber: deviceSerial },
+    const parsed = bodySchema.parse(rawBody);
+    const list = "punches" in parsed ? parsed.punches : [parsed];
+
+    const now = Date.now();
+    const accepted = list
+      .map((p) => ({
+        biometricUserId: p.biometricUserId,
+        punchTime: new Date(p.punchTime),
+        punchType: p.punchType,
+        verifyMode: p.verifyMode,
+      }))
+      .filter((p) => p.punchTime.getTime() <= now + FUTURE_TOLERANCE_MS);
+    const rejectedFuture = list.length - accepted.length;
+
+    const summary = await ingestPunches({
+      organizationId: device.organizationId,
+      deviceId: device.id,
+      source: "BIOMETRIC_WEBHOOK",
+      punches: accepted,
     });
 
-    if (!device) {
-      const branch = await prisma.branch.findFirst({ where: { organizationId: org.id } });
-      if (branch) {
-        device = await prisma.biometricDevice.create({
-          data: {
-            organizationId: org.id,
-            branchId: branch.id,
-            serialNumber: deviceSerial,
-              deviceName: `Terminal ${deviceSerial}`,
-              apiKeyHash: "webhook-ingested",
-          },
-        });
-      }
-    } else {
-        // No device fields updated on webhook ping
-      }
+    await prisma.biometricDevice.update({
+      where: { id: device.id },
+      data: { lastHeartbeat: new Date() },
+    });
 
-    const punchList = "punches" in parsed ? parsed.punches : [parsed];
-    const results = [];
-
-    for (const item of punchList) {
-      const employee = await prisma.employee.findUnique({
-        where: {
-          organizationId_biometricUserId: {
-            organizationId: org.id,
-            biometricUserId: item.biometricUserId.trim(),
-          },
-        },
-      });
-
-      const punchDate = new Date(item.punchTime);
-
-      const log = await prisma.biometricPunchLog.create({
-        data: {
-          deviceId: device?.id ?? '',
-          employeeId: employee?.id ?? null,
-          punchedAt: punchDate,
-                    rawPayload: JSON.stringify(item),
-            biometricUserId: item.biometricUserId.trim(),
-            source: "WEBHOOK" as any,
-        },
-      });
-
-      let computed = null;
-      if (employee) {
-        computed = await recomputeEmployeeDayAttendance({
-          organizationId: org.id,
-          employeeId: employee.id,
-          workDate: punchDate,
-        });
-      }
-
-      results.push({
-        logId: log.id,
-        matchedEmployee: employee ? `${employee.firstName} ${employee.lastName}` : null,
-        attendanceRecord: computed?.record ?? null,
-      });
-    }
-
-    return ok({ ingested: results.length, results }, 201);
+    return ok({ ...summary, rejectedFuture }, 201);
   } catch (error) {
     return handleApiError(error);
   }

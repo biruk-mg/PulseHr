@@ -1,3 +1,25 @@
+import {
+  INCOME_TAX_BRACKETS,
+  MONTHLY_DAYS_DIVISOR,
+  MONTHLY_HOURS_DIVISOR,
+  OVERTIME_MULTIPLIERS,
+  PENSION_EMPLOYEE_RATE,
+  PENSION_EMPLOYER_RATE,
+  TRANSPORT_EXEMPT_CAP_ETB,
+  TRANSPORT_EXEMPT_RATE,
+} from "./config";
+
+/**
+ * The single payroll calculation used by PulseHr. All statutory numbers come from ./config.
+ *
+ * Pay structure (all ETB, monthly):
+ *   gross            = base + overtime + service charge + all allowances
+ *   attendance cuts  = absence deduction + late deduction     (policy-controlled)
+ *   taxable income   = gross - attendance cuts - exempt transport allowance
+ *   net              = gross - attendance cuts - income tax - employee pension
+ * Pension is on the contractual basic salary.
+ */
+
 export interface OvertimeMinutesInput {
   otDay150Minutes: number;
   otNight175Mins: number;
@@ -5,15 +27,26 @@ export interface OvertimeMinutesInput {
   otHoliday250Mins: number;
 }
 
+export interface PayrollPolicy {
+  deductLateMinutes: boolean;
+  deductAbsentDays: boolean;
+  /** When false overtime is still tracked on attendance but pays nothing. */
+  overtimeEnabled: boolean;
+}
+
 export interface EmployeePayrollInput {
   employeeId: string;
   baseSalaryEtb: number;
   transportAllowanceEtb: number;
+  mealAllowanceEtb?: number;
   housingAllowanceEtb?: number;
   otherAllowancesEtb?: number;
-  serviceChargePoints: number;
+  pensionEnabled?: boolean;
   overtime: OvertimeMinutesInput;
+  lateMinutes: number;
+  absentDays: number;
   serviceChargeShareEtb: number;
+  policy: PayrollPolicy;
 }
 
 export interface EmployeePayrollBreakdown {
@@ -23,6 +56,10 @@ export interface EmployeePayrollBreakdown {
   serviceChargePayEtb: number;
   taxableAllowancesEtb: number;
   nonTaxableAllowancesEtb: number;
+  lateMinutesCount: number;
+  absentDaysCount: number;
+  lateDeductionEtb: number;
+  absenceDeductionEtb: number;
   grossPayEtb: number;
   taxableIncomeEtb: number;
   incomeTaxEtb: number;
@@ -32,83 +69,98 @@ export interface EmployeePayrollBreakdown {
   netPayEtb: number;
 }
 
-/**
- * Progressive Ethiopian employment income tax brackets (monthly ETB).
- * Standard monthly brackets:
- * 0 - 600: 0%
- * 601 - 1,650: 10% (deduction 60)
- * 1,651 - 3,200: 15% (deduction 142.50)
- * 3,201 - 5,250: 20% (deduction 302.50)
- * 5,251 - 7,800: 25% (deduction 565)
- * 7,801 - 10,900: 30% (deduction 955)
- * Above 10,900: 35% (deduction 1,500)
- */
+export function round2(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
+
+function nonNegative(n: number | undefined | null): number {
+  return Number.isFinite(n) && (n as number) > 0 ? (n as number) : 0;
+}
+
+/** Progressive (marginal) monthly income tax over INCOME_TAX_BRACKETS. */
 export function calculateEthiopianIncomeTax(taxableMonthlyIncomeEtb: number): number {
-  const income = Math.max(0, taxableMonthlyIncomeEtb);
-  if (income <= 600) return 0;
-  if (income <= 1650) return round2(income * 0.1 - 60);
-  if (income <= 3200) return round2(income * 0.15 - 142.5);
-  if (income <= 5250) return round2(income * 0.2 - 302.5);
-  if (income <= 7800) return round2(income * 0.25 - 565);
-  if (income <= 10900) return round2(income * 0.3 - 955);
-  return round2(income * 0.35 - 1500);
+  const income = nonNegative(taxableMonthlyIncomeEtb);
+  let tax = 0;
+  let lower = 0;
+  for (const band of INCOME_TAX_BRACKETS) {
+    if (income > lower) {
+      tax += (Math.min(income, band.upTo) - lower) * band.rate;
+    }
+    lower = band.upTo;
+    if (income <= band.upTo) break;
+  }
+  return round2(tax);
+}
+
+export function hourlyRateEtb(baseSalaryEtb: number): number {
+  return nonNegative(baseSalaryEtb) / MONTHLY_HOURS_DIVISOR;
 }
 
 export function calculateOvertimePayEtb(baseSalaryEtb: number, ot: OvertimeMinutesInput): number {
-  // Standard 22 working days * 8 hours = 176 regular monthly hours
-  const hourlyRate = baseSalaryEtb / 176;
-  const h150 = (ot.otDay150Minutes || 0) / 60;
-  const h175 = (ot.otNight175Mins || 0) / 60;
-  const h200 = (ot.otRestDay200Mins || 0) / 60;
-  const h250 = (ot.otHoliday250Mins || 0) / 60;
-
-  const totalOt =
-    h150 * hourlyRate * 1.5 +
-    h175 * hourlyRate * 1.75 +
-    h200 * hourlyRate * 2.0 +
-    h250 * hourlyRate * 2.5;
-
-  return round2(totalOt);
+  const rate = hourlyRateEtb(baseSalaryEtb);
+  const hours = (m: number) => nonNegative(m) / 60;
+  return round2(
+    hours(ot.otDay150Minutes) * rate * OVERTIME_MULTIPLIERS.day +
+      hours(ot.otNight175Mins) * rate * OVERTIME_MULTIPLIERS.night +
+      hours(ot.otRestDay200Mins) * rate * OVERTIME_MULTIPLIERS.restDay +
+      hours(ot.otHoliday250Mins) * rate * OVERTIME_MULTIPLIERS.holiday
+  );
 }
 
 export function calculateEmployeePayroll(input: EmployeePayrollInput): EmployeePayrollBreakdown {
-  const baseSalaryEtb = Math.max(0, input.baseSalaryEtb);
-  const overtimePayEtb = calculateOvertimePayEtb(baseSalaryEtb, input.overtime);
-  const serviceChargePayEtb = round2(Math.max(0, input.serviceChargeShareEtb));
+  const base = nonNegative(input.baseSalaryEtb);
+  const { policy } = input;
 
-  // Transport allowance up to 1/4 of basic salary (capped at 2,200 ETB/mo) is commonly exempt;
-  // excess transport + other cash allowances are treated as taxable.
-  const rawTransport = Math.max(0, input.transportAllowanceEtb || 0);
-  const exemptTransportCap = Math.min(baseSalaryEtb * 0.25, 2200);
-  const nonTaxableAllowancesEtb = round2(Math.min(rawTransport, exemptTransportCap));
+  const overtimePayEtb = policy.overtimeEnabled ? calculateOvertimePayEtb(base, input.overtime) : 0;
+  const serviceChargePayEtb = round2(nonNegative(input.serviceChargeShareEtb));
+
+  // Transport allowance is exempt up to the lower of 25% of basic and the cap; the rest is taxable.
+  const rawTransport = nonNegative(input.transportAllowanceEtb);
+  const exemptCap = Math.min(base * TRANSPORT_EXEMPT_RATE, TRANSPORT_EXEMPT_CAP_ETB);
+  const nonTaxableAllowancesEtb = round2(Math.min(rawTransport, exemptCap));
   const taxableAllowancesEtb = round2(
     Math.max(0, rawTransport - nonTaxableAllowancesEtb) +
-      Math.max(0, input.housingAllowanceEtb || 0) +
-      Math.max(0, input.otherAllowancesEtb || 0)
+      nonNegative(input.mealAllowanceEtb) +
+      nonNegative(input.housingAllowanceEtb) +
+      nonNegative(input.otherAllowancesEtb)
   );
+
+  const lateMinutesCount = Math.max(0, Math.round(nonNegative(input.lateMinutes)));
+  const absentDaysCount = Math.max(0, Math.round(nonNegative(input.absentDays)));
+
+  const absenceDeductionEtb = policy.deductAbsentDays
+    ? round2(Math.min(base, (base / MONTHLY_DAYS_DIVISOR) * absentDaysCount))
+    : 0;
+  const lateDeductionEtb = policy.deductLateMinutes
+    ? round2(Math.min(Math.max(0, base - absenceDeductionEtb), (hourlyRateEtb(base) / 60) * lateMinutesCount))
+    : 0;
 
   const grossPayEtb = round2(
-    baseSalaryEtb + overtimePayEtb + serviceChargePayEtb + taxableAllowancesEtb + nonTaxableAllowancesEtb
+    base + overtimePayEtb + serviceChargePayEtb + taxableAllowancesEtb + nonTaxableAllowancesEtb
   );
 
-  // Pension contributions based on basic salary (7% employee, 11% employer)
-  const employeePensionEtb = round2(baseSalaryEtb * 0.07);
-  const employerPensionEtb = round2(baseSalaryEtb * 0.11);
-
-  // Taxable employment income excludes exempt allowances
-  const taxableIncomeEtb = round2(Math.max(0, grossPayEtb - nonTaxableAllowancesEtb));
+  const attendanceCuts = absenceDeductionEtb + lateDeductionEtb;
+  const taxableIncomeEtb = round2(Math.max(0, grossPayEtb - attendanceCuts - nonTaxableAllowancesEtb));
   const incomeTaxEtb = calculateEthiopianIncomeTax(taxableIncomeEtb);
 
-  const totalDeductionsEtb = round2(incomeTaxEtb + employeePensionEtb);
+  const pensionOn = input.pensionEnabled !== false;
+  const employeePensionEtb = pensionOn ? round2(base * PENSION_EMPLOYEE_RATE) : 0;
+  const employerPensionEtb = pensionOn ? round2(base * PENSION_EMPLOYER_RATE) : 0;
+
+  const totalDeductionsEtb = round2(attendanceCuts + incomeTaxEtb + employeePensionEtb);
   const netPayEtb = round2(Math.max(0, grossPayEtb - totalDeductionsEtb));
 
   return {
     employeeId: input.employeeId,
-    baseSalaryEtb: round2(baseSalaryEtb),
+    baseSalaryEtb: round2(base),
     overtimePayEtb,
     serviceChargePayEtb,
     taxableAllowancesEtb,
     nonTaxableAllowancesEtb,
+    lateMinutesCount,
+    absentDaysCount,
+    lateDeductionEtb,
+    absenceDeductionEtb,
     grossPayEtb,
     taxableIncomeEtb,
     incomeTaxEtb,
@@ -117,8 +169,4 @@ export function calculateEmployeePayroll(input: EmployeePayrollInput): EmployeeP
     totalDeductionsEtb,
     netPayEtb,
   };
-}
-
-export function round2(val: number): number {
-  return Math.round((val + Number.EPSILON) * 100) / 100;
 }
