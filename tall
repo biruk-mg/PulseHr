@@ -1,0 +1,12 @@
+[33m25bc91d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfixes[m[33m)[m Part 1: attendance core
+[33mfdd7dad[m Part 4: hardening
+[33mb0bf992[m Part 3: payroll
+[33mef9464a[m Part 2: biometric webhook
+[33m2a998d0[m Part 1: attendance core~
+[33mde0cb57[m[33m ([m[1;31morigin/master[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmaster[m[33m)[m PulseHr multi-tenant HRMS with Stitch landing page and clean build
+[33m425bb59[m feat: add public PulseHr landing page and move directory to /workspace
+[33m4a1745c[m feat: apply patch 05 biometric punch ingestion and ethiopian overtime engine
+[33m5d8b8fa[m feat: apply patch 04 custom shift builder and workforce directory
+[33mbc48f79[m feat: apply patch 03 authentication and rbac security
+[33m1fe8cfa[m chore: sync neon pooler credentials and verify patch 02 seed
+[33ma297b64[m feat: apply patch 02 multi-industry schema and seed

@@ -6,3 +6,32 @@ body {
   background-color: #f8f9fa;
   color: #111827;
 }
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Landing page: soft moving highlight on the "Automated" badge */
+@keyframes lp-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.lp-shimmer {
+  background: linear-gradient(90deg, #fef3c7 0%, #ffffff 50%, #fef3c7 100%);
+  background-size: 200% 100%;
+  animation: lp-shimmer 2.5s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .lp-shimmer {
+    animation: none;
+  }
+}
