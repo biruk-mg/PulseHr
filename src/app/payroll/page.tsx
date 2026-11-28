@@ -19,7 +19,11 @@ export default async function PayrollPage() {
       where: { employee: { organizationId: session.organizationId } },
     }),
     prisma.payrollRun.findMany({
-      where: { organizationId: session.organizationId },
+      where: {
+        organizationId: session.organizationId,
+        // Staff only see finalized runs; drafts are for HR to check first.
+        ...(isFinanceRole ? {} : { status: "FINALIZED" }),
+      },
       include: {
         payslips: {
           include: {
@@ -43,6 +47,8 @@ export default async function PayrollPage() {
     id: run.id,
     periodMonth: run.periodMonth,
     status: run.status,
+    finalizedAt: run.finalizedAt ? run.finalizedAt.toISOString() : null,
+    rulesVersion: run.rulesVersion,
     serviceChargePoolEtb: run.serviceChargePoolEtb,
     totalGrossEtb: run.totalGrossEtb,
     totalTaxEtb: run.totalTaxEtb,
@@ -59,6 +65,10 @@ export default async function PayrollPage() {
       overtimePayEtb: p.overtimePayEtb,
       serviceChargePayEtb: p.serviceChargePayEtb,
       allowancesEtb: p.allowancesEtb,
+      lateMinutesCount: p.lateMinutesCount,
+      absentDaysCount: p.absentDaysCount,
+      lateDeductionEtb: p.lateDeductionEtb,
+      absenceDeductionEtb: p.absenceDeductionEtb,
       grossPayEtb: p.grossPayEtb,
       taxableIncomeEtb: p.taxableIncomeEtb,
       incomeTaxEtb: p.incomeTaxEtb,
