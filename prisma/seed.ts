@@ -1,11 +1,19 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { generateDeviceKey, hashDeviceKey } from "../src/server/modules/biometric/device-auth";
 import { PrismaClient, DayOfWeek, IndustryType, SystemRole, EmploymentStatus, AttendanceStatus, PunchSource } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding RippleSync HRIS (Addis Ababa Hospitality & Multi-Shift Demo)...");
-  const defaultPasswordHash = await bcrypt.hash("Pass1234!", 10);
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED !== "true") {
+    throw new Error("Refusing to seed demo data with NODE_ENV=production. Set ALLOW_SEED=true if you really mean it.");
+  }
+  console.log("Seeding PulseHr (Addis Ababa Hospitality & Multi-Shift Demo)...");
+  // Demo accounts get a password from SEED_PASSWORD, or a random one printed at the end. Never a fixed default.
+  const seedPassword = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
+  const defaultPasswordHash = await bcrypt.hash(seedPassword, 10);
+  const demoDeviceKey = generateDeviceKey();
 
   const org = await prisma.organization.upsert({
     where: { slug: "habesha-table-group" },
@@ -227,13 +235,13 @@ if (splitServerShift) {
   // Biometric Device
   const device = await prisma.biometricDevice.upsert({
     where: { serialNumber: "ZK-BOLE-001" },
-    update: {},
+    update: { apiKeyHash: hashDeviceKey(demoDeviceKey) },
     create: {
       organizationId: org.id,
       branchId: boleBranch.id,
       serialNumber: "ZK-BOLE-001",
       deviceName: "Bole Staff Entrance ZKTeco K40",
-      apiKeyHash: "demo-device-key-hash",
+      apiKeyHash: hashDeviceKey(demoDeviceKey),
       lastHeartbeat: new Date(),
     },
   });
@@ -276,6 +284,8 @@ if (splitServerShift) {
     },
   });
 
+  console.log(`Demo account password: ${seedPassword}`);
+  console.log(`Demo device ZK-BOLE-001 key (shown once): ${demoDeviceKey}`);
   console.log("✔ Seed completed: Organization, Branch, 3 Custom Shift Templates, 3 Employees, Staggered Rest Days & Biometric Device.");
 }
 

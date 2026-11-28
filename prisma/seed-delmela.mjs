@@ -1,9 +1,21 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const prisma = new PrismaClient();
 
+function minutes(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
 async function main() {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED !== "true") {
+    throw new Error("Refusing to seed with NODE_ENV=production. Set ALLOW_SEED=true if you really mean it.");
+  }
+  // HR account password from SEED_HR_PASSWORD, or a random one printed at the end. Never a fixed default.
+  const hrPassword = process.env.SEED_HR_PASSWORD || randomBytes(9).toString("base64url");
+
   const org = await prisma.organization.upsert({
     where: { slug: "delmela-trading" },
     update: {
@@ -23,6 +35,7 @@ async function main() {
       gracePeriodMinutes: 10,
       deductLateMinutes: false,
       deductAbsentDays: true,
+      overtimeEnabled: false, // Delmela pays no overtime; flip it in Reports > Policy if that changes
     },
   });
 
@@ -94,14 +107,13 @@ async function main() {
     const branch = existingBranch
       ? await prisma.branch.update({
           where: { id: existingBranch.id },
-          data: { code: b.code, address: b.location },
+          data: { location: b.location },
         })
       : await prisma.branch.create({
           data: {
             organizationId: org.id,
             name: b.name,
-            code: b.code,
-            address: b.location,
+            location: b.location,
           },
         });
 
@@ -127,21 +139,24 @@ async function main() {
       where: { organizationId: org.id, name: b.shiftName },
     });
     if (!existingShift) {
+      const startMin = minutes(b.startTime);
+      let endMin = minutes(b.endTime);
+      if (endMin <= startMin) endMin += 1440;
       await prisma.shiftTemplate.create({
         data: {
           organizationId: org.id,
+          branchId: branch.id,
           name: b.shiftName,
-          startTime: b.startTime,
-          endTime: b.endTime,
-          breakMinutes: 60,
-          graceMinutes: 10,
-          isOvernight: false,
+          segments: [{ startMinutes: startMin, endMinutes: endMin }],
+          crossesMidnight: endMin > 1440,
+          gracePeriodMinutes: 10,
+          expectedWorkMins: endMin - startMin - 60, // one unpaid hour
         },
       });
     }
   }
 
-  const passwordHash = await bcrypt.hash("PulseHr@2026", 10);
+  const passwordHash = await bcrypt.hash(hrPassword, 10);
   await prisma.employee.upsert({
     where: { email: "hr@delmelatrading.com" },
     update: {
@@ -177,7 +192,7 @@ async function main() {
     },
   });
 
-  console.log("✔ Seeded Delmela Trading units, departments, shifts & HR account (hr@delmelatrading.com / PulseHr@2026)");
+  console.log(`✔ Seeded Delmela Trading units, departments, shifts & HR account hr@delmelatrading.com\n  Password: ${hrPassword}  (change it after first sign-in)`);
 }
 
 main()
