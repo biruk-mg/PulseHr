@@ -176,7 +176,7 @@ export function CommandCenterView({
       {/* Command Center Header & Quick Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Command Center</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">People & Schedules</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             {todayDateLabel} • {industry} • {timezone}
           </p>
