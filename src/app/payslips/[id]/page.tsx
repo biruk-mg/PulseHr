@@ -102,7 +102,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
           <tbody>
             <Row label="Basic salary" value={etb(slip.baseSalaryEtb)} />
             <Row label="Allowances" value={etb(slip.allowancesEtb)} />
-            <Row label="Overtime" value={etb(slip.overtimePayEtb)} />
+            {slip.overtimePayEtb > 0 && <Row label="Overtime" value={etb(slip.overtimePayEtb)} />}
             <Row label="Service charge" value={etb(slip.serviceChargePayEtb)} />
             <Row label="Gross pay" value={etb(slip.grossPayEtb)} bold />
           </tbody>

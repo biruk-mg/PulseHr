@@ -27,7 +27,6 @@ interface PulseHrShellProps {
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
   onQuickAddEmployee?: () => void;
-  onQuickPunch?: () => void;
   children: React.ReactNode;
 }
 
@@ -40,7 +39,6 @@ export function PulseHrShell({
   searchQuery = "",
   onSearchChange,
   onQuickAddEmployee,
-  onQuickPunch,
   children,
 }: PulseHrShellProps) {
   const pathname = usePathname();
@@ -80,7 +78,7 @@ export function PulseHrShell({
             item("Home", "/workspace", LayoutGrid),
             item("People", "/people", Users),
             item("Roster", "/roster", CalendarDays),
-            item("Attendance", "/attendance", Fingerprint, attendanceCount > 0 ? String(attendanceCount) : null),
+            item("Attendance", "/attendance", Fingerprint),
             item("Payroll", "/payroll", Wallet),
           ],
         },
@@ -93,7 +91,7 @@ export function PulseHrShell({
         },
         {
           title: "More",
-          items: [item("Reports", "/reports", BarChart3), item("Leave & Certificates", "/compliance", ShieldCheck)],
+          items: [item("Reports", "/reports", BarChart3), item("Leave", "/compliance", ShieldCheck)],
         },
       ]
     : [
@@ -209,25 +207,6 @@ export function PulseHrShell({
           </div>
 
           <div className="flex items-center gap-2.5">
-            {onQuickPunch ? (
-              <button
-                type="button"
-                onClick={onQuickPunch}
-                className="px-3.5 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-              >
-                <Fingerprint className="w-3.5 h-3.5 text-[#260D29]" />
-                Simulate Fingerprint Punch
-              </button>
-            ) : (
-              <Link
-                href="/attendance"
-                className="px-3.5 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold inline-flex items-center gap-1.5 transition"
-              >
-                <Fingerprint className="w-3.5 h-3.5 text-[#260D29]" />
-                Attendance
-              </Link>
-            )}
-
             {onQuickAddEmployee && (
               <button
                 type="button"

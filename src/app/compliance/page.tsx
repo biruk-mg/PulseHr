@@ -6,7 +6,7 @@ import { ComplianceConsole } from "@/components/ComplianceConsole";
 
 export const dynamic = "force-dynamic";
 
-export default async function CompliancePage() {
+export default async function LeavePage() {
   const session = await getCurrentSession();
   if (!session) redirect("/login");
 
@@ -14,17 +14,11 @@ export default async function CompliancePage() {
     session.role
   );
 
-  const [org, employees, leaves, certs, audits] = await Promise.all([
+  const [org, employees, leaves] = await Promise.all([
     prisma.organization.findUnique({ where: { id: session.organizationId } }),
     prisma.employee.findMany({
       where: { organizationId: session.organizationId },
-      select: {
-        id: true,
-        employeeCode: true,
-        firstName: true,
-        lastName: true,
-        jobTitle: true,
-      },
+      select: { id: true, employeeCode: true, firstName: true, lastName: true, jobTitle: true },
       orderBy: { employeeCode: "asc" },
     }),
     prisma.leaveRequest.findMany({
@@ -39,22 +33,6 @@ export default async function CompliancePage() {
       orderBy: { createdAt: "desc" },
       take: 40,
     }),
-    prisma.healthCertificate.findMany({
-      where: { organizationId: session.organizationId },
-      include: {
-        employee: {
-          select: { id: true, employeeCode: true, firstName: true, lastName: true, jobTitle: true },
-        },
-      },
-      orderBy: { expiresAt: "asc" },
-    }),
-    isManager
-      ? prisma.auditLog.findMany({
-          where: { organizationId: session.organizationId },
-          orderBy: { createdAt: "desc" },
-          take: 40,
-        })
-      : Promise.resolve([]),
   ]);
 
   return (
@@ -63,14 +41,12 @@ export default async function CompliancePage() {
       role={session.role}
       orgName={org?.name ?? "Organization"}
       headcount={employees.length}
-      attendanceCount={leaves.filter((l) => l.status === "PENDING").length}
+      attendanceCount={0}
     >
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-          Leave, Health Certificates & Audit Logs
-        </h1>
-        <p className="text-xs text-gray-500 mt-0.5">
-          Time-off approvals, food-handler / health certificate tracking & accountability logs
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Leave</h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Approved leave counts as &ldquo;on leave&rdquo; instead of &ldquo;absent&rdquo; in attendance and payroll.
         </p>
       </div>
 
@@ -89,15 +65,6 @@ export default async function CompliancePage() {
           status: String(l.status),
           employee: l.employee,
         }))}
-        initialCerts={certs.map((c) => ({
-          ...c,
-          issuedDate: c.issuedDate.toISOString(),
-          expiresAt: c.expiresAt.toISOString(),
-        }))}
-        initialAudits={audits.map((a) => ({
-          ...a,
-          createdAt: a.createdAt.toISOString(),
-        })) as any}
       />
     </PulseHrShell>
   );

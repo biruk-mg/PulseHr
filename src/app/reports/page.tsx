@@ -108,10 +108,10 @@ export default async function ReportsPage() {
     >
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-          Weekly & Monthly Reports
+          Reports & pay rules
         </h1>
         <p className="text-xs text-gray-500 mt-0.5">
-          Filter by location or department • Attendance, late minutes, absence & salary reports
+          Download the attendance sheet and the pay sheet, and set the late and absent rules
         </p>
       </div>
 
@@ -121,7 +121,7 @@ export default async function ReportsPage() {
           gracePeriodMinutes: org?.gracePeriodMinutes ?? 10,
           deductLateMinutes: org?.deductLateMinutes ?? false,
           deductAbsentDays: org?.deductAbsentDays ?? true,
-          overtimeEnabled: org?.overtimeEnabled ?? true,
+          overtimeEnabled: org?.overtimeEnabled ?? false,
         }}
         branches={branches}
         departments={departments.map((d) => ({

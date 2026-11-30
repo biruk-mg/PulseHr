@@ -50,10 +50,6 @@ interface RecentAttendanceItem {
   id: string;
   workDate: string;
   workedMinutes: number;
-  otDay150Minutes: number;
-  otNight175Mins: number;
-  otRestDay200Mins: number;
-  otHoliday250Mins: number;
   status: string;
   employee: {
     firstName: string;
@@ -91,8 +87,6 @@ export function CommandCenterView({
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [showFullRosterTools, setShowFullRosterTools] = useState(false);
-  const [punchToast, setPunchToast] = useState<string | null>(null);
-  const [punching, setPunching] = useState(false);
 
   const filteredEmployees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -121,37 +115,6 @@ export function CommandCenterView({
     }));
   }, [initialEmployees]);
 
-  async function handleQuickFingerprintPunch() {
-    const target = filteredEmployees[0] ?? initialEmployees[0];
-    if (!target) return;
-    setPunching(true);
-    setPunchToast(null);
-    try {
-      const now = new Date();
-      const checkIn = new Date(now.getTime() - 9 * 60 * 60 * 1000).toISOString();
-      const checkOut = now.toISOString();
-      const res = await fetch("/api/attendance/punch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          deviceSerial: "ZK-CMD-01",
-          punches: [
-            { biometricUserId: target.biometricUserId, punchTime: checkIn, punchType: "CHECK_IN" },
-            { biometricUserId: target.biometricUserId, punchTime: checkOut, punchType: "CHECK_OUT" },
-          ],
-        }),
-      });
-      if (res.ok) {
-        setPunchToast(
-          `Simulated 9h biometric shift punch for ${target.firstName} ${target.lastName} (BIO-${target.biometricUserId})`
-        );
-        router.refresh();
-      }
-    } finally {
-      setPunching(false);
-    }
-  }
-
   const todayDateLabel = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "short",
@@ -168,7 +131,6 @@ export function CommandCenterView({
       attendanceCount={recentAttendance.length}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
-      onQuickPunch={handleQuickFingerprintPunch}
       onQuickAddEmployee={() => {
       window.dispatchEvent(new CustomEvent("pulsehr:open-add-employee"));
     }}
@@ -187,7 +149,7 @@ export function CommandCenterView({
             href="/attendance"
             className="px-3.5 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-semibold transition"
           >
-            View Biometric Logs
+            Attendance
           </Link>
           <Link
             href="/payroll"
@@ -198,13 +160,6 @@ export function CommandCenterView({
           </Link>
         </div>
       </div>
-
-      {punchToast && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2 font-medium">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {punchToast}
-        </div>
-      )}
 
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -241,7 +196,7 @@ export function CommandCenterView({
               ZKTeco Ready
             </span>
           </div>
-          <p className="text-xs text-gray-500">1.5x / 1.75x / 2.0x / 2.5x OT rules</p>
+          <p className="text-xs text-gray-500">Recent punches turned into attendance</p>
         </div>
 
         <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-2">
@@ -288,19 +243,10 @@ export function CommandCenterView({
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 inline-block" />
               <h2 className="font-bold text-gray-900 text-sm">
-                Live Biometric Fingerprint Terminal Feed
+                Latest attendance
               </h2>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={punching}
-                onClick={handleQuickFingerprintPunch}
-                className="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700 inline-flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {punching ? "Logging..." : "Log Punch"}
-              </button>
               <Link
                 href="/attendance"
                 className="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700"
@@ -313,15 +259,10 @@ export function CommandCenterView({
           <div className="divide-y divide-gray-100">
             {recentAttendance.length === 0 ? (
               <div className="py-8 text-center text-xs text-gray-400">
-                No biometric attendance entries yet. Click &ldquo;Log Punch&rdquo; or &ldquo;Simulate Fingerprint Punch&rdquo; to test live overtime calculation.
+                No attendance yet. It appears here once the fingerprint devices send punches.
               </div>
             ) : (
               recentAttendance.slice(0, 5).map((row) => {
-                const otMins =
-                  (row.otDay150Minutes || 0) +
-                  (row.otNight175Mins || 0) +
-                  (row.otRestDay200Mins || 0) +
-                  (row.otHoliday250Mins || 0);
                 const empInitials = `${row.employee.firstName[0] ?? ""}${row.employee.lastName[0] ?? ""}`.toUpperCase();
 
                 return (
@@ -350,11 +291,6 @@ export function CommandCenterView({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {otMins > 0 && (
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-50 text-[#260D29]">
-                          +{(otMins / 60).toFixed(1)}h OT
-                        </span>
-                      )}
                       <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                         {row.status}
                       </span>

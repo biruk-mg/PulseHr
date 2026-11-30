@@ -92,7 +92,7 @@ model Organization {
   gracePeriodMinutes     Int          @default(10) // fallback grace when a day has no shift template
   deductLateMinutes      Boolean      @default(false)
   deductAbsentDays       Boolean      @default(true)
-  overtimeEnabled        Boolean      @default(true) // false = overtime is tracked but never paid
+  overtimeEnabled        Boolean      @default(false) // off unless a company (usually an office) turns it on; false = overtime is tracked but never paid
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
 

@@ -50,7 +50,7 @@ const CAPABILITIES: Capability[] = [
     icon: Banknote,
     tone: "plum",
     title: "3. Ethiopian ETB Payroll",
-    body: "Progressive income tax (0%–35%), 7% employee and 11% employer pension, transport allowance rules and overtime at 1.5x–2.5x, all calculated from the attendance records.",
+    body: "Progressive income tax (0%–35%), 7% employee and 11% employer pension, transport allowance rules, late and absent deductions and service charge, all calculated from the attendance records.",
     tag: "Finalize & lock each month",
   },
   {
@@ -64,7 +64,7 @@ const CAPABILITIES: Capability[] = [
 
 const OLD_WAY = [
   "Exporting biometric logs to USB sticks and manually cleaning raw CSV files every Monday morning.",
-  "Calculating Ethiopian overtime multipliers (1.5x, 1.75x, 2.0x, 2.5x) with fragile Excel formulas.",
+  "Matching punches to shifts and rest days by hand to find who was late or absent.",
   "Manually splitting 7% and 11% pension dues while working out progressive income tax by hand.",
   "Risking tax mistakes and staff disputes because of rounding errors and missed late or absent days.",
 ];
@@ -75,8 +75,8 @@ const NEW_WAY: { title: string; body: string }[] = [
     body: "Fingerprint punches flow into shift records through the device API, with no USB sticks.",
   },
   {
-    title: "Overtime rules built in",
-    body: "Daytime, night, rest day and public holiday rates (1.5x, 1.75x, 2.0x, 2.5x) are applied for you.",
+    title: "Late and absent, worked out",
+    body: "Each punch is compared with the person's shift and rest day, so late minutes and absences are counted for you.",
   },
   {
     title: "Pension and tax in one run",
@@ -96,8 +96,8 @@ const STEPS = [
   },
   {
     n: "02",
-    title: "Auto-calculate overtime",
-    body: "Attendance, late minutes and overtime (1.5x–2.5x) are worked out from the punches, and anything odd is flagged for review.",
+    title: "Attendance builds itself",
+    body: "Present, late, absent and rest days are worked out from the punches, and anything odd, like a missing check-out, is flagged for review.",
   },
   {
     n: "03",
@@ -228,7 +228,7 @@ export default async function HomePage() {
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-gray-500 pt-1">
                 <div className="flex items-center gap-1.5">
                   <BadgeCheck className="w-4 h-4 text-lp-amber" />
-                  <span>Built around Proclamation 1156/2019 overtime rules</span>
+                  <span>Built for Ethiopian tax and pension rules</span>
                 </div>
                 <span className="hidden sm:inline">•</span>
                 <div className="flex items-center gap-1.5">

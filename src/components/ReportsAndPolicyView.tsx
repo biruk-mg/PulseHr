@@ -159,7 +159,7 @@ export function ReportsAndPolicyView({
             }
           >
             <CalendarRange className="w-3.5 h-3.5" />
-            Weekly Attendance & Late/Absent
+            Attendance sheet (this week)
           </button>
 
           <button
@@ -173,7 +173,7 @@ export function ReportsAndPolicyView({
             }
           >
             <Wallet className="w-3.5 h-3.5" />
-            Monthly Payroll & Deductions
+            Pay sheet (by month)
           </button>
 
           {canManagePolicy && (
@@ -259,7 +259,7 @@ export function ReportsAndPolicyView({
                 className="px-3.5 py-2 rounded-lg bg-[#260D29] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export Weekly CSV
+                Download attendance CSV
               </button>
             ) : (
               <button
@@ -275,7 +275,6 @@ export function ReportsAndPolicyView({
                       "Department",
                       "Base Salary",
                       "Benefits",
-                      "Overtime",
                       "Service Charge",
                       "Late Ded.",
                       "Absent Ded.",
@@ -291,7 +290,6 @@ export function ReportsAndPolicyView({
                       p.departmentName,
                       p.baseSalaryEtb,
                       p.allowancesEtb,
-                      p.overtimePayEtb,
                       p.serviceChargePayEtb,
                       p.lateDeductionEtb,
                       p.absenceDeductionEtb,
@@ -304,7 +302,7 @@ export function ReportsAndPolicyView({
                 className="px-3.5 py-2 rounded-lg bg-[#260D29] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export Monthly CSV
+                Download pay sheet CSV
               </button>
             )}
           </div>
@@ -363,7 +361,7 @@ export function ReportsAndPolicyView({
                 <th className="py-3 px-4">Employee</th>
                 <th className="py-3 px-4">Location / Dept</th>
                 <th className="py-3 px-4">Base + Benefits</th>
-                <th className="py-3 px-4">OT + Service</th>
+                <th className="py-3 px-4">Service charge</th>
                 <th className="py-3 px-4">Late / Absent Ded.</th>
                 <th className="py-3 px-4">Tax & Pension</th>
                 <th className="py-3 px-4">Net Salary (ETB)</th>
@@ -393,7 +391,7 @@ export function ReportsAndPolicyView({
                       {p.baseSalaryEtb.toLocaleString()} + {p.allowancesEtb.toLocaleString()}
                     </td>
                     <td className="py-3 px-4 text-gray-700">
-                      {(p.overtimePayEtb + p.serviceChargePayEtb).toLocaleString()}
+                      {p.serviceChargePayEtb.toLocaleString()}
                     </td>
                     <td className="py-3 px-4 text-rose-700 font-medium">
                       -{(p.lateDeductionEtb + p.absenceDeductionEtb).toLocaleString()} ({p.lateMinutesCount}m / {p.absentDaysCount}d)
@@ -474,23 +472,6 @@ export function ReportsAndPolicyView({
               checked={policy.deductAbsentDays}
               onChange={(e) =>
                 setPolicy((p) => ({ ...p, deductAbsentDays: e.target.checked }))
-              }
-              className="h-4 w-4 accent-[#260D29]"
-            />
-          </label>
-
-          <label className="flex items-center justify-between p-3.5 rounded-xl border border-gray-200 cursor-pointer">
-            <div>
-              <div className="text-xs font-bold text-gray-900">Pay Overtime</div>
-              <div className="text-[11px] text-gray-500">
-                When off, overtime is still recorded on attendance but adds nothing to pay.
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={policy.overtimeEnabled}
-              onChange={(e) =>
-                setPolicy((p) => ({ ...p, overtimeEnabled: e.target.checked }))
               }
               className="h-4 w-4 accent-[#260D29]"
             />

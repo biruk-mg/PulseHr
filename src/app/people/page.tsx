@@ -83,10 +83,6 @@ export default async function PeoplePage() {
     id: r.id,
     workDate: r.workDate.toISOString(),
     workedMinutes: r.workedMinutes,
-    otDay150Minutes: r.otDay150Minutes,
-    otNight175Mins: r.otNight175Mins,
-    otRestDay200Mins: r.otRestDay200Mins,
-    otHoliday250Mins: r.otHoliday250Mins,
     status: r.status,
     employee: r.employee,
   }));

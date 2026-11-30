@@ -93,7 +93,7 @@ export default async function PayrollPage() {
             Ethiopian Payroll, PAYE Tax, Pension & Service Charge Engine
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Progressive ETB income tax, 7% employee / 11% employer pension, overtime payouts & hospitality service charge points
+            Progressive ETB income tax, 7% employee / 11% employer pension, late and absent deductions & service charge
           </p>
         </div>
 

@@ -316,7 +316,6 @@ export function PayrollConsole({
                 <tr className="bg-gray-50 border-b border-gray-200 text-gray-600">
                   <th className="py-3 px-4 font-semibold">Employee</th>
                   <th className="py-3 px-4 font-semibold">Base</th>
-                  <th className="py-3 px-4 font-semibold">Overtime</th>
                   <th className="py-3 px-4 font-semibold">Service Chg</th>
                   <th className="py-3 px-4 font-semibold">Gross</th>
                   <th className="py-3 px-4 font-semibold text-rose-700">Absent / Late</th>
@@ -338,7 +337,6 @@ export function PayrollConsole({
                       </div>
                     </td>
                     <td className="py-3 px-4">{fmtEtb(slip.baseSalaryEtb)}</td>
-                    <td className="py-3 px-4 font-medium text-brand-plum">{fmtEtb(slip.overtimePayEtb)}</td>
                     <td className="py-3 px-4">{fmtEtb(slip.serviceChargePayEtb)}</td>
                     <td className="py-3 px-4 font-semibold">{fmtEtb(slip.grossPayEtb)}</td>
                     <td className="py-3 px-4 text-rose-700">
